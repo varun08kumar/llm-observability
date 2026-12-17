@@ -37,14 +37,31 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [chat-service, ingestion-service, consumer-service, metrics-service, frontend]
+        include:
+          # Python services: context must be repo root (Dockerfiles reference packages/).
+          - service: chat-service
+            context: .
+          - service: ingestion-service
+            context: .
+          - service: consumer-service
+            context: .
+          - service: metrics-service
+            context: .
+          # Frontend: context is its own directory (nginx.conf, package.json are local).
+          - service: frontend
+            context: apps/frontend
+          # Go services: self-contained, context is their own directory.
+          - service: ingestion-service-go
+            context: apps/ingestion-service-go
+          - service: consumer-service-go
+            context: apps/consumer-service-go
       fail-fast: false
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: apps/${{ matrix.service }}/Dockerfile
           push: false
           tags: llm-obs/${{ matrix.service }}:ci
