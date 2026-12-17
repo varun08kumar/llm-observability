@@ -26,7 +26,7 @@ func Load() *Config {
 		ProcessedTopic:        getEnv("PROCESSED_TOPIC", "processed.logs"),
 		DeadLetterTopic:       getEnv("DEAD_LETTER_TOPIC", "dead-letter"),
 		ConsumerGroup:         getEnv("CONSUMER_GROUP", "consumer-service"),
-		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/llm_observability"),
+		DatabaseURL:           mustEnv("DATABASE_URL"),
 		DBPoolSize:            getEnvInt("DB_POOL_SIZE", 10),
 		BatchMaxSize:          getEnvInt("BATCH_MAX_SIZE", 200),
 		BatchMaxWait:          time.Duration(getEnvInt("BATCH_MAX_WAIT_MS", 1000)) * time.Millisecond,
@@ -41,6 +41,14 @@ func getEnv(key, def string) string {
 		return v
 	}
 	return def
+}
+
+func mustEnv(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		panic("required environment variable not set: " + key)
+	}
+	return v
 }
 
 func getEnvInt(key string, def int) int {
