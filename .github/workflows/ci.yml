@@ -77,7 +77,7 @@ jobs:
       - run: kubectl kustomize infra/k8s > /tmp/rendered.yaml
       - name: Install kubeconform
         run: |
-          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz \
+          curl -sSL --proto '=https' --tlsv1.2 https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz \
             | tar xz -C /usr/local/bin
       - name: Validate manifests (offline)
         run: kubeconform -strict -summary /tmp/rendered.yaml
