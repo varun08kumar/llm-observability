@@ -1,0 +1,37 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"chatbot/consumer-service/internal/config"
+	"chatbot/consumer-service/internal/consumer"
+	"chatbot/consumer-service/internal/repository"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+	cfg := config.Load()
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer cancel()
+
+	pool, err := repository.Connect(ctx, cfg.DatabaseURL, int32(cfg.DBPoolSize))
+	if err != nil {
+		slog.Error("failed to connect to database", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	repo := repository.New(pool)
+	c := consumer.New(cfg, repo)
+
+	if err := c.Run(ctx); err != nil {
+		slog.Error("consumer service exited with error", "error", err)
+		os.Exit(1)
+	}
+}
