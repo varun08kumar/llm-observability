@@ -75,9 +75,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: kubectl kustomize infra/k8s > /tmp/rendered.yaml
-      - run: kubectl apply --dry-run=client -f /tmp/rendered.yaml --validate=false
-        # --dry-run=client only needs the built-in OpenAPI schema, no cluster
-        # required - this still catches typos/schema errors in the manifests.
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz \
+            | tar xz -C /usr/local/bin
+      - name: Validate manifests (offline)
+        run: kubeconform -strict -summary /tmp/rendered.yaml
 
   # --- Integration tests: bring up the real Compose stack and run the
   # non-destructive-to-CI subset of scripts/tests/. Skips 60_scaling_hpa.sh
