@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"strconv"
 	"time"
@@ -36,19 +37,20 @@ func Load() *Config {
 	}
 }
 
+func mustEnv(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		slog.Error("required environment variable not set", "key", key)
+		os.Exit(1)
+	}
+	return v
+}
+
 func getEnv(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
 	return def
-}
-
-func mustEnv(key string) string {
-	v := os.Getenv(key)
-	if v == "" {
-		panic("required environment variable not set: " + key)
-	}
-	return v
 }
 
 func getEnvInt(key string, def int) int {

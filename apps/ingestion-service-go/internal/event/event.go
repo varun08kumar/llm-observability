@@ -1,6 +1,3 @@
-// event mirrors the Python InferenceLogEvent / ProcessedLogEvent wire formats
-// that flow through the Kafka pipeline. Field names match the JSON tags used
-// by the Python SDK so messages are interoperable.
 package event
 
 import "time"

@@ -1,11 +1,3 @@
-// repository persists processed inference events to PostgreSQL.
-//
-// Idempotency: inserts use ON CONFLICT DO NOTHING on (request_id), so
-// replaying a batch after a crash never duplicates rows.
-//
-// provider_stats: updated in the same transaction as the insert, using a
-// weighted running average so the per-provider rollup stays correct across
-// replays.
 package repository
 
 import (
@@ -34,8 +26,6 @@ func Connect(ctx context.Context, dsn string, maxConns int32) (*pgxpool.Pool, er
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
-// InsertBatch persists a batch idempotently and updates provider_stats.
-// Returns the number of rows that were actually new (not conflicts).
 func (r *Repository) InsertBatch(ctx context.Context, events []event.ProcessedLogEvent) (int, error) {
 	if len(events) == 0 {
 		return 0, nil
@@ -45,7 +35,7 @@ func (r *Repository) InsertBatch(ctx context.Context, events []event.ProcessedLo
 	if err != nil {
 		return 0, fmt.Errorf("begin tx: %w", err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 
 	inserted, err := r.insertLogs(ctx, tx, events)
 	if err != nil {
@@ -60,11 +50,7 @@ func (r *Repository) InsertBatch(ctx context.Context, events []event.ProcessedLo
 	return len(inserted), nil
 }
 
-func (r *Repository) insertLogs(
-	ctx context.Context,
-	tx pgx.Tx,
-	events []event.ProcessedLogEvent,
-) ([]event.ProcessedLogEvent, error) {
+func (r *Repository) insertLogs(ctx context.Context, tx pgx.Tx, events []event.ProcessedLogEvent) ([]event.ProcessedLogEvent, error) {
 	const q = `
 INSERT INTO inference_logs (
 	request_id, correlation_id, conversation_id, session_id, user_id,
@@ -118,16 +104,11 @@ RETURNING request_id`
 	return inserted, nil
 }
 
-func (r *Repository) updateProviderStats(
-	ctx context.Context,
-	tx pgx.Tx,
-	events []event.ProcessedLogEvent,
-) error {
+func (r *Repository) updateProviderStats(ctx context.Context, tx pgx.Tx, events []event.ProcessedLogEvent) error {
 	if len(events) == 0 {
 		return nil
 	}
 
-	// Aggregate this batch per provider before writing.
 	type bucket struct {
 		requests   int64
 		errors     int64
@@ -190,7 +171,6 @@ func truncate(s string, max int) string {
 	return string(r[:max])
 }
 
-// LogBatch is a convenience wrapper used by the consumer for structured logging.
 func LogBatch(received, written int) {
 	slog.Info("persisted batch", "received", received, "written", written)
 }

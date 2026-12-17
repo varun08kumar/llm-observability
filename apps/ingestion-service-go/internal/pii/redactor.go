@@ -1,6 +1,3 @@
-// pii redacts common direct identifiers from text before events are persisted.
-// Patterns match the Python pii.py implementation exactly so behaviour is
-// identical whether the Go or Python ingestion service is running.
 package pii
 
 import "regexp"
@@ -10,7 +7,6 @@ type rule struct {
 	re          *regexp.Regexp
 }
 
-// ordered most-specific first, same as the Python implementation.
 var rules = []rule{
 	{"[REDACTED_EMAIL]", regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`)},
 	{"[REDACTED_CARD]", regexp.MustCompile(`\b(?:\d[ \-]*?){13,16}\b`)},

@@ -1,19 +1,8 @@
-"""LiteLLM-backed inference client, now powered by a LangGraph ReAct agent.
-
-The agent (see langgraph_agent.py) handles multi-step tool calling through a
-proper state machine instead of the previous single-round-trip approach. Both
-the non-streaming and streaming paths delegate to it.
-
-Observability:
-  - complete(): wrapped by observation_context in chat_service.py.
-  - stream():   the observe_stream context here captures accumulated text,
-                token counts and finish reason for the SDK event.
-"""
-
 from __future__ import annotations
 
 from typing import Any, AsyncIterator
 
+import litellm
 from langchain_core.messages import AIMessage
 from llm_obs_sdk import observe_stream
 from llm_obs_shared.logging import get_logger
@@ -24,31 +13,19 @@ from app.services.providers import provider_for_model
 
 logger = get_logger(__name__)
 
-# Keep drop_params global so ChatLiteLLM / LiteLLM silently drops unsupported
-# parameters rather than raising on providers that don't accept them.
-import litellm
-
 litellm.drop_params = True
 litellm.suppress_debug_info = True
 
 
 class LLMError(Exception):
-    """Raised when an inference call fails after provider-level handling."""
+    pass
 
 
 class LLMClient:
-    """Thin orchestration layer over the LangGraph ReAct agent."""
-
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
     async def complete(self, *, model: str, messages: list[dict[str, Any]]) -> tuple[str, dict]:
-        """Non-streaming completion. Returns (text, usage).
-
-        The LangGraph agent may call web_search one or more times before
-        producing its final answer — unlike the previous implementation which
-        was capped at a single tool round trip.
-        """
         agent = build_agent(model=model, settings=self._settings)
         try:
             result = await agent.ainvoke({"messages": dicts_to_lc(messages)})
@@ -56,9 +33,6 @@ class LLMClient:
             raise LLMError(str(exc)) from exc
 
         final: AIMessage = result["messages"][-1]
-
-        # Sum usage_metadata across every AIMessage in the graph run so the
-        # caller gets aggregate token counts for multi-step tool calls.
         usage: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         for msg in result["messages"]:
             if isinstance(msg, AIMessage):
@@ -66,7 +40,6 @@ class LLMClient:
                 usage["prompt_tokens"] += meta.get("input_tokens", 0)
                 usage["completion_tokens"] += meta.get("output_tokens", 0)
         usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
-
         return final.content or "", usage
 
     async def stream(
@@ -75,18 +48,6 @@ class LLMClient:
         model: str,
         messages: list[dict[str, Any]],
     ) -> AsyncIterator[dict[str, Any]]:
-        """Stream a completion, yielding semantic events.
-
-        Yields dicts of shape ``{"type": "token"|"tool_call"|"usage"}``.
-        The observe_stream SDK event is emitted automatically when the stream
-        finishes (or errors).
-
-        Events emitted:
-          token      — {"type": "token", "content": str}
-          tool_call  — {"type": "tool_call", "name": str, "query": str}
-          usage      — {"type": "usage", "prompt_tokens": int,
-                        "completion_tokens": int, "total_tokens": int}
-        """
         agent = build_agent(model=model, settings=self._settings)
         provider = provider_for_model(model)
 

@@ -15,7 +15,7 @@ class Settings(BaseServiceSettings):
     port: int = 8004
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173", "http://localhost:3000"])
 
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/llm_observability"
+    database_url: str
     db_pool_size: int = 5
     db_max_overflow: int = 10
 

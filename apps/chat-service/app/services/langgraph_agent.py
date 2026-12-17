@@ -1,12 +1,3 @@
-"""LangGraph ReAct agent — replaces the single-round-trip tool handling in
-llm_client.py with a proper state machine that lets the model call tools as
-many times as it needs before producing its final answer.
-
-The agent is built fresh per request (stateless aside from the LangGraph
-graph structure itself) and delegates tool execution to the same SearXNG
-web_search used elsewhere in this service.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,13 +20,9 @@ from app.services.web_search import web_search as _do_web_search
 
 
 def _make_tools(settings: Settings) -> list:
-    """Return LangChain tool definitions bound to this service's settings."""
-
     @lc_tool
     async def web_search(query: str) -> str:
-        """Search the web for current, real-time information — news, prices,
-        scores, schedules, recent events, or anything that changes after the
-        model's training cutoff."""
+        """Search the web for current, real-time information — news, prices, scores, schedules, recent events."""
         try:
             results = await _do_web_search(
                 query,
@@ -50,11 +37,6 @@ def _make_tools(settings: Settings) -> list:
 
 
 def build_agent(*, model: str, settings: Settings):
-    """Return a compiled LangGraph ReAct agent for the given model.
-
-    The agent uses ChatLiteLLM so it works with every provider already
-    supported in this service (OpenAI, Anthropic, Groq, Gemini, xAI).
-    """
     llm = ChatLiteLLM(
         model=model,
         streaming=True,
@@ -64,8 +46,6 @@ def build_agent(*, model: str, settings: Settings):
 
 
 def dicts_to_lc(messages: list[dict[str, Any]]) -> list[BaseMessage]:
-    """Convert plain-dict messages (LiteLLM / OpenAI wire format) to the
-    LangChain message objects LangGraph expects."""
     result: list[BaseMessage] = []
     for m in messages:
         role = m["role"]

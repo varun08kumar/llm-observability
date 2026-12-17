@@ -1,7 +1,3 @@
-// consumer reads from inference.logs, applies PII redaction and normalisation,
-// and publishes each result to processed.logs.  Invalid messages are routed to
-// the dead-letter topic so a single poison message never stalls the partition.
-// Offsets are committed only after a message is durably handled (at-least-once).
 package consumer
 
 import (
@@ -71,14 +67,13 @@ func (c *Consumer) Run(ctx context.Context) error {
 		msg, err := c.reader.FetchMessage(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil // clean shutdown
+				return nil
 			}
 			return fmt.Errorf("fetch: %w", err)
 		}
 
 		if err := c.handle(ctx, msg); err != nil {
 			slog.Error("failed to handle message, not committing", "error", err)
-			// Not committing lets the broker redeliver after a rebalance.
 			continue
 		}
 
@@ -177,7 +172,7 @@ func (c *Consumer) sendToDLQ(ctx context.Context, msg kafka.Message, reason stri
 		slog.Error("failed to write to DLQ", "error", err, "reason", reason)
 	}
 	slog.Warn("routed message to DLQ", "reason", reason)
-	return nil // DLQ write failure is not fatal; we still commit the bad offset
+	return nil
 }
 
 func truncate(s string, max int) string {

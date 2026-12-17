@@ -1,4 +1,3 @@
-// event mirrors the Python ProcessedLogEvent wire format.
 package event
 
 import "time"

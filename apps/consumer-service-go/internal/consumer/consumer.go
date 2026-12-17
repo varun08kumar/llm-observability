@@ -1,11 +1,3 @@
-// consumer reads processed.logs in batches, persists them to PostgreSQL, and
-// routes invalid messages to the dead-letter topic.
-//
-// Reliability properties (matching the Python consumer-service):
-//   - Batching: each poll yields up to BatchMaxSize records in one transaction.
-//   - Idempotency: ON CONFLICT DO NOTHING means replays never duplicate rows.
-//   - Retry + backoff: transient DB failures are retried before the DLQ.
-//   - Graceful shutdown: drains and commits before exiting.
 package consumer
 
 import (
@@ -75,8 +67,6 @@ func (c *Consumer) Run(ctx context.Context) error {
 		}
 
 		if err := c.persistWithRetry(ctx, batch); err != nil {
-			// All retries exhausted and routed to DLQ; still commit offsets so
-			// the partition doesn't stall forever on a structurally bad batch.
 			slog.Error("batch failed after retries, routed to DLQ", "size", len(batch))
 		}
 
@@ -89,7 +79,6 @@ func (c *Consumer) Run(ctx context.Context) error {
 	}
 }
 
-// readBatch polls until BatchMaxSize messages are collected or BatchMaxWait elapses.
 func (c *Consumer) readBatch(ctx context.Context) ([]event.ProcessedLogEvent, []kafka.Message, error) {
 	deadline := time.Now().Add(c.cfg.BatchMaxWait)
 	var events []event.ProcessedLogEvent
@@ -113,7 +102,7 @@ func (c *Consumer) readBatch(ctx context.Context) ([]event.ProcessedLogEvent, []
 		var e event.ProcessedLogEvent
 		if err := json.Unmarshal(msg.Value, &e); err != nil {
 			c.sendToDLQ(ctx, msg, fmt.Sprintf("parse error: %v", err))
-			msgs = append(msgs, msg) // commit it; it's been DLQ'd
+			msgs = append(msgs, msg)
 			continue
 		}
 		if e.RequestID == "" {
@@ -137,10 +126,8 @@ func (c *Consumer) persistWithRetry(ctx context.Context, events []event.Processe
 		if attempt > c.cfg.WriteMaxRetries {
 			for _, e := range events {
 				raw, _ := json.Marshal(e)
-				c.sendToDLQ(ctx, kafka.Message{
-					Key:   []byte(e.RequestID),
-					Value: raw,
-				}, fmt.Sprintf("db write failed: %v", err))
+				c.sendToDLQ(ctx, kafka.Message{Key: []byte(e.RequestID), Value: raw},
+					fmt.Sprintf("db write failed: %v", err))
 			}
 			return err
 		}

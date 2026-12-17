@@ -13,7 +13,7 @@ class Settings(BaseServiceSettings):
     host: str = "0.0.0.0"
     port: int = 8003
 
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/llm_observability"
+    database_url: str
     db_pool_size: int = 10
     db_max_overflow: int = 10
 
