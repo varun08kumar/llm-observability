@@ -63,7 +63,7 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
       KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: "/var/lib/kafka/data"
       # Single-broker cluster: internal topics must use RF=1 (the KRaft/Kafka
       # default of 3 would leave __consumer_offsets stuck under-replicated,
@@ -147,8 +147,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       searxng:
@@ -176,8 +176,8 @@ services:
       context: ../..
       dockerfile: apps/ingestion-service/Dockerfile
     depends_on:
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     environment:
       <<: *kafka-env
     ports:
@@ -191,8 +191,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
     environment:

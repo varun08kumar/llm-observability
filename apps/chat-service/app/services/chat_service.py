@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
+from redis.exceptions import RedisError
+
 from llm_obs_sdk import observation_context
 from llm_obs_shared.logging import get_logger
 from llm_obs_shared.db.session import Database
@@ -260,33 +262,25 @@ class ChatService:
                 async for event in self._llm.stream(model=prepared.model, messages=prepared.messages):
                     if event["type"] == "token":
                         collected.append(event["content"])
-                        # Durable outside this process's memory: if this
-                        # worker crashes before the finally block below runs,
-                        # whichever worker reclaims the orphaned job (see
-                        # ChatService.recover_or_run) can persist exactly
-                        # what was already streamed to the user, instead of
-                        # silently generating a different answer from scratch.
-                        async with self._redis.pipeline(transaction=False) as pipe:
-                            pipe.append(_partial_key(prepared.request_id), event["content"])
-                            pipe.expire(_partial_key(prepared.request_id), self._settings.chat_partial_ttl_s)
-                            await pipe.execute()
+                        try:
+                            async with self._redis.pipeline(transaction=False) as pipe:
+                                pipe.append(_partial_key(prepared.request_id), event["content"])
+                                pipe.expire(_partial_key(prepared.request_id), self._settings.chat_partial_ttl_s)
+                                await pipe.execute()
+                        except RedisError:
+                            pass
                         yield {"event": "token", "data": {"content": event["content"]}}
                     elif event["type"] == "usage":
                         usage = {k: v for k, v in event.items() if k != "type"}
                         yield {"event": "usage", "data": usage}
                     elif event["type"] == "tool_call":
                         yield {"event": "tool_call", "data": {"name": event["name"], "query": event["query"]}}
-                    # Cancellation now has to be polled rather than relying
-                    # solely on GeneratorExit: when this runs inside the
-                    # background worker (see stream_via_queue/run_and_publish
-                    # below), there's no live HTTP request/generator to be
-                    # torn down when the client hits Stop, so the request
-                    # handler instead sets a short-lived Redis flag and we
-                    # check it here — same "stop early, keep what we have"
-                    # behavior as the old request.is_disconnected() check.
-                    if await self._redis.exists(_cancel_key(prepared.request_id)):
-                        logger.info("Chat job cancelled", extra={"request_id": prepared.request_id})
-                        break
+                    try:
+                        if await self._redis.exists(_cancel_key(prepared.request_id)):
+                            logger.info("Chat job cancelled", extra={"request_id": prepared.request_id})
+                            break
+                    except RedisError:
+                        pass
         except LLMError as exc:
             errored = True
             yield {"event": "error", "data": {"message": str(exc)}}
@@ -296,8 +290,10 @@ class ChatService:
                 await self._persist_assistant(prepared.conversation_id, text)
             # This process is finishing the job itself (whether cleanly,
             # cancelled, or errored) — nothing will need to recover it, so
-            # the partial buffer no longer needs to survive a crash.
-            await self._redis.delete(_partial_key(prepared.request_id))
+            try:
+                await self._redis.delete(_partial_key(prepared.request_id))
+            except RedisError:
+                pass
         if not errored:
             yield {"event": "done", "data": {
                 "conversation_id": prepared.conversation_id,
@@ -317,12 +313,15 @@ class ChatService:
 
         channel = _event_channel(prepared.request_id)
         pubsub = self._redis.pubsub()
-        await pubsub.subscribe(channel)
         try:
-            # Subscribe *before* enqueueing: Pub/Sub has no backlog, so a
-            # worker that reacts fast enough could otherwise publish the
-            # "start" event (and even the first tokens) before we're
-            # listening for them.
+            await pubsub.subscribe(channel)
+        except RedisError as exc:
+            logger.warning("Redis unavailable, streaming inline", extra={"error": str(exc)})
+            await pubsub.aclose()
+            async for event in self.stream(prepared, user_id=user_id, session_id=session_id):
+                yield event
+            return
+        try:
             job = {
                 "conversation_id": prepared.conversation_id,
                 "request_id": prepared.request_id,
@@ -333,7 +332,13 @@ class ChatService:
                 "user_id": user_id,
                 "session_id": session_id,
             }
-            await self._job_queue.enqueue(job)
+            try:
+                await self._job_queue.enqueue(job)
+            except RedisError as exc:
+                logger.warning("Redis enqueue failed, streaming inline", extra={"error": str(exc)})
+                async for event in self.stream(prepared, user_id=user_id, session_id=session_id):
+                    yield event
+                return
 
             deadline = time.monotonic() + self._settings.chat_job_relay_timeout_s
             while True:
@@ -362,7 +367,10 @@ class ChatService:
 
         channel = _event_channel(prepared.request_id)
         async for event in self.stream(prepared, user_id=user_id, session_id=session_id):
-            await self._redis.publish(channel, json.dumps(event))
+            try:
+                await self._redis.publish(channel, json.dumps(event))
+            except RedisError:
+                pass
 
     async def recover_or_run(self, prepared: PreparedChat, *, user_id: str, session_id: str) -> None:
         """Entry point for the worker loop — covers both fresh jobs and ones
@@ -381,10 +389,16 @@ class ChatService:
         any other turn.
         """
 
-        partial = await self._redis.get(_partial_key(prepared.request_id))
+        try:
+            partial = await self._redis.get(_partial_key(prepared.request_id))
+        except RedisError:
+            partial = None
         if partial:
             await self._persist_assistant(prepared.conversation_id, partial)
-            await self._redis.delete(_partial_key(prepared.request_id))
+            try:
+                await self._redis.delete(_partial_key(prepared.request_id))
+            except RedisError:
+                pass
             logger.warning(
                 "Recovered a crashed worker's partial response",
                 extra={"request_id": prepared.request_id, "chars_recovered": len(partial)},
@@ -518,7 +532,10 @@ class ChatService:
         the HTTP request/generator anymore, and so can't rely on
         GeneratorExit) stops consuming tokens for it on its next check."""
 
-        await self._redis.set(_cancel_key(request_id), "1", ex=300)
+        try:
+            await self._redis.set(_cancel_key(request_id), "1", ex=300)
+        except RedisError:
+            pass
 
 
 def _derive_title(message: str) -> str:

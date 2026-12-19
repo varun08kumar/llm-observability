@@ -41,7 +41,13 @@ class AppContainer:
             pool_size=settings.db_pool_size,
             max_overflow=settings.db_max_overflow,
         )
-        redis = Redis.from_url(settings.redis_url, encoding="utf-8", decode_responses=True)
+        redis = Redis.from_url(
+            settings.redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_connect_timeout=5,
+            socket_timeout=5,
+        )
         cache = ConversationCache(
             redis, ttl_s=settings.conversation_cache_ttl_s, max_messages=settings.recent_messages_cache
         )
