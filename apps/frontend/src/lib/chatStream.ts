@@ -72,7 +72,8 @@ export function streamChat(req: StreamRequest, handlers: StreamHandlers): () => 
         // Normalize CRLF to LF — sse-starlette (the backend) terminates
         // events with "\r\n\r\n", which contains no bare "\n\n", so frame
         // boundaries would never be found without this.
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        // Replace on the whole buffer: a "\r\n" pair can be split across two chunks.
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
 
         // SSE frames are separated by a blank line.
         let sep: number;

@@ -44,3 +44,24 @@ body {
 }
 .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
 .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+/* Chart colours, checked for colour-blind separation on both surfaces. */
+:root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --critical: #d92d20;
+  --grid: #e4e4e7;
+  --axis: #71717a;
+  --tooltip: #ffffff;
+}
+.dark {
+  color-scheme: dark;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --critical: #f0605c;
+  --grid: #27272a;
+  --axis: #a1a1aa;
+  --tooltip: #18181b;
+}

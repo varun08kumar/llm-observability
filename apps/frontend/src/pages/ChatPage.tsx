@@ -4,7 +4,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { MessageList } from "@/components/MessageList";
 import { Composer } from "@/components/Composer";
 import { UsageBar } from "@/components/UsageBar";
-import { useConversation } from "@/hooks/useConversations";
+import { useConversation, useProviders } from "@/hooks/useConversations";
 import { useChat } from "@/hooks/useChat";
 import type { Message } from "@/lib/types";
 
@@ -14,7 +14,11 @@ const EMPTY: Message[] = [];
 export function ChatPage() {
   const { conversationId = null } = useParams();
   const navigate = useNavigate();
-  const [model, setModel] = useState<string>(() => localStorage.getItem("llmobs.model") ?? DEFAULT_MODEL);
+  const [selectedModel, setModel] = useState<string>(() => localStorage.getItem("llmobs.model") ?? DEFAULT_MODEL);
+
+  const { data: providers } = useProviders();
+  const available = providers?.filter((p) => p.enabled).flatMap((p) => p.models) ?? [];
+  const model = available.some((m) => m.id === selectedModel) ? selectedModel : (available[0]?.id ?? selectedModel);
 
   const { data: detail } = useConversation(conversationId);
   const initialMessages = useMemo(() => detail?.messages ?? EMPTY, [detail]);
