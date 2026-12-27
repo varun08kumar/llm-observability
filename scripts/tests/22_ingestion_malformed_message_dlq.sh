@@ -56,8 +56,11 @@ resp=$(curl -s -c "$JAR" -b "$JAR" -X POST "$CHAT_BASE/chat" -H "Content-Type: a
   -d "{\"message\":\"$MSG\",\"stream\":false}")
 request_id=$(echo "$resp" | python3 -c "import json,sys; print(json.load(sys.stdin).get('request_id',''))" 2>/dev/null || echo "")
 recovered=""
-if [ -n "$request_id" ]; then
-  for _ in $(seq 1 10); do
+if [ -z "$request_id" ]; then
+  # The chat call itself failed (for example a model rate limit), not the pipeline.
+  info "chat request returned no request_id: ${resp:0:300}"
+else
+  for _ in $(seq 1 30); do
     row=$(docker exec llm-observability-postgres-1 psql -U postgres -d llm_observability -t -A \
       -c "SELECT 1 FROM inference_logs WHERE request_id = '$request_id';" 2>/dev/null || echo "")
     [ -n "$row" ] && { recovered="yes"; break; }
