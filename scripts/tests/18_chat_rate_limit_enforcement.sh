@@ -38,9 +38,12 @@ done
 # reflects what's actually wired up rather than assuming.
 if ! $got_429; then
   info "/chat/dummy never hit 429 (expected - it has no rate-limit dependency); retrying against /chat"
+  # A model that does not exist: the limiter still counts each request, but none
+  # of them uses up the provider's daily allowance.
   for i in $(seq 1 65); do
     code=$(curl -s -o /dev/null -w "%{http_code}" -c "$JAR" -b "$JAR" -X POST "$CHAT_BASE/chat" \
-      -H "Content-Type: application/json" -H "X-CSRF-Token: $csrf" -d '{"message":"hi","stream":false}')
+      -H "Content-Type: application/json" -H "X-CSRF-Token: $csrf" \
+      -d '{"message":"hi","model":"groq/no-such-model","stream":false}')
     last_code="$code"
     if [ "$code" = "429" ]; then
       got_429=true
