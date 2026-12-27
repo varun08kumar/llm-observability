@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# consumer-service + Postgres down. Per consumer.py's _persist_with_retry,
+# consumer-service + Postgres down. Per the consumer's persistWithRetry,
 # a DB failure should retry with exponential backoff, then route the whole
 # batch to dead-letter once retries are exhausted - never crash, never
 # silently drop data.

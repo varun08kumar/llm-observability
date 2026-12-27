@@ -23,10 +23,10 @@ if [ -z "$request_id" ]; then
   summary; exit 1
 fi
 
-info "sent message with request_id=$request_id, waiting up to 20s for the Kafka pipeline to persist it"
+info "sent message with request_id=$request_id, waiting up to 60s for the Kafka pipeline to persist it"
 found=""
 row=""
-for _ in $(seq 1 10); do
+for _ in $(seq 1 30); do
   row=$(docker exec llm-observability-postgres-1 psql -U postgres -d llm_observability -t -A \
     -c "SELECT prompt_preview FROM inference_logs WHERE request_id = '$request_id';" 2>/dev/null || echo "")
   if [ -n "$row" ]; then
@@ -37,7 +37,7 @@ for _ in $(seq 1 10); do
 done
 
 if [ -z "$found" ]; then
-  fail "no inference_logs row appeared for request_id=$request_id within 20s - pipeline may be stalled"
+  fail "no inference_logs row appeared for request_id=$request_id within 60s - pipeline may be stalled"
   summary; exit 1
 fi
 

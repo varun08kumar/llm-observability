@@ -45,8 +45,8 @@ check_group_owns_partitions() {
   local desc owned
   desc=$(docker exec llm-observability-kafka-1 /opt/kafka/bin/kafka-consumer-groups.sh \
     --bootstrap-server localhost:9092 --describe --group "$group" 2>/dev/null)
-  # CONSUMER-ID is column 7: GROUP TOPIC PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG CONSUMER-ID HOST CLIENT-ID
-  owned=$(echo "$desc" | awk -v t="$topic" '$2==t && $7 ~ /^[a-zA-Z0-9-]+-consumer-/' | wc -l | tr -d ' ')
+  # A partition nobody owns shows "-". CONSUMER-ID is column 7: GROUP TOPIC PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG CONSUMER-ID HOST CLIENT-ID
+  owned=$(echo "$desc" | awk -v t="$topic" '$2==t && $7 != "" && $7 != "-"' | wc -l | tr -d ' ')
   info "$group's single running instance actively owns $owned/$expected partition(s) of $topic"
   if [ "$owned" -ge 1 ]; then
     pass "$group is actively consuming at least one partition of $topic"

@@ -16,6 +16,7 @@ Kafka to PostgreSQL - without ever blocking the user request.
                          ▼                 ▼
                    Chat Service      Metrics Service ──► PostgreSQL (reads)
                          │
+                     LangGraph agent (web_search tool) ──► SearXNG
                      LiteLLM (OpenAI / Anthropic / Groq / Gemini …)
                          │
                 @observe_llm SDK  ──► Kafka: inference.logs
@@ -131,6 +132,10 @@ service, no invite needed), and start chatting.
 | `consumer-service`   | 8003 | Consumes `processed.logs` → batched idempotent inserts          |
 | `metrics-service`    | 8004 | Read-only dashboard aggregation APIs                            |
 
+The two pipeline workers are written in Go (`apps/ingestion-service-go` and
+`apps/consumer-service-go`). `consumer-service` means the worker that *consumes*
+processed logs and writes them to PostgreSQL.
+
 Shared code lives in `packages/`:
 
 - **`packages/shared`** - event schemas, structured logging, correlation IDs,
@@ -140,6 +145,32 @@ Shared code lives in `packages/`:
   producer.
 
 Every service exposes `GET /health`, `GET /health/ready` and `GET /metrics`.
+The Go workers publish the Kafka, dead-letter and database metrics the Grafana
+dashboards query.
+
+## How a chat reply is produced
+
+1. `POST /chat` saves the message and adds a job to a Redis Stream.
+2. A worker inside chat-service takes the job. One server runs up to
+   `CHAT_WORKER_CONCURRENCY` replies at once (default 10) and leaves the rest
+   queued for other servers.
+3. A LangGraph agent calls the model through LiteLLM and, when needed, the
+   `web_search` tool. Tokens are published over Redis Pub/Sub and relayed to the
+   browser as server-sent events.
+4. While a reply runs, the worker keeps claiming its job. If the server dies,
+   another one reclaims the job and saves the text already shown.
+
+**Pictures.** A generated or searched image from the last few messages is sent
+with your question to models that can see images (Claude, Gemini, Qwen). Other
+models are told they cannot see it.
+
+**Context.** History is sent word for word up to `CONTEXT_TOKEN_BUDGET`
+(8,000 estimated tokens). Past that, older turns are summarized once, the summary
+is saved on the conversation, and the newest `CONTEXT_KEEP_TOKENS` (4,000) stay
+verbatim. Replies are capped at `MAX_REPLY_TOKENS` (2,000).
+
+Code: `apps/chat-service/app/services/`, in `chat/` (turns, queue, worker),
+`llm/` (agent and providers) and `tools/` (web search, images).
 
 ---
 
@@ -184,6 +215,33 @@ cd apps/frontend
 npm install
 npm run dev        # http://localhost:5173, proxies /api to the services
 ```
+
+---
+
+## Tests
+
+```bash
+# Python unit tests (fake Redis and model, no provider key) and lint
+pip install ./packages/shared ./packages/sdk ./apps/chat-service pytest pytest-asyncio fakeredis ruff
+ruff check apps packages
+(cd apps/chat-service && python -m pytest)
+
+# Go workers
+(cd apps/ingestion-service-go && go test ./...)
+
+# Frontend
+(cd apps/frontend && npm run lint && npm test)
+
+# With the Compose stack running
+(cd apps/frontend && npx playwright test)
+(cd scripts/tests && ./run_all.sh --skip-slow)   # needs a provider key
+```
+
+The browser tests and unit tests do not call a provider. The scripts do, so a
+free-tier key can hit its per-minute limit and fail them.
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs all of the above on every
+pull request and push to `main`. It needs a `GROQ_API_KEY` repository secret.
 
 ---
 
@@ -291,8 +349,8 @@ Full DDL: `packages/shared/llm_obs_shared/db/models.py` (four tables:
   added latency, no extra dependency - but only catches structured patterns
   (email/card/SSN/API-key/IP/phone), not e.g. a name in free text.
   Documented as defense-in-depth, not a compliance guarantee.
-- **Redis-backed rate limiting and message cache fail open** - Redis down
-  means "no rate limit enforced" / "cache miss, read from Postgres instead,"
+- **Redis-backed rate limiting fails open** - Redis down
+  means "no rate limit enforced,"
   not "chat is down." Availability over strict enforcement.
 - **Single uvicorn worker per service** in Docker Compose (no
   `--workers`/gunicorn). Load testing (`docs/LOAD_TESTING.md`) found this
@@ -307,9 +365,10 @@ Full DDL: `packages/shared/llm_obs_shared/db/models.py` (four tables:
 
 - Retention/archival policy for `conversations`/`messages` - they currently
   grow unbounded, and deletion is a soft `status` flag, not a purge.
-- Replace regex PII redaction with a proper NER-based detector, and redact
-  *before* the `inference.logs` topic rather than only at ingestion - right
-  now an unredacted preview briefly exists on that topic.
+- Replace regex PII redaction with a proper NER-based detector. (The SDK
+  already redacts before anything reaches Kafka, and ingestion redacts again.)
+- Move image bytes from PostgreSQL (the `images` table) to object storage if
+  they grow large.
 - OpenTelemetry span export. The correlation-ID plumbing
   (`X-Correlation-ID`, propagated end-to-end) was deliberately built to
   leave a clean seam for this; today it only feeds structured logs, not
@@ -319,8 +378,6 @@ Full DDL: `packages/shared/llm_obs_shared/db/models.py` (four tables:
 - Multi-worker/multi-process chat-service so a single instance isn't capped
   at one CPU core at the application level - currently only worked around
   via Kubernetes replica count, not fixed at the source.
-- Push this to an actual GitHub repository with CI (lint/typecheck/test on
-  every PR) - currently local-only.
 - A hosted demo deployment - currently only reachable via local Docker
   Compose / a local `kind` cluster.
 
@@ -335,7 +392,12 @@ kubectl apply -k infra/k8s
 Provides Deployments, Services, HPAs, ConfigMap/Secret, NetworkPolicies,
 PodDisruptionBudgets, resource requests/limits, liveness/readiness probes, a
 migration Job and an NGINX Ingress. Build & push the images first (tags
-`llm-obs/<service>:0.1.0`).
+`llm-obs/<service>:0.1.0`). The two workers build from their `-go` folders:
+
+```bash
+docker build -t llm-obs/ingestion-service:0.1.0 apps/ingestion-service-go
+docker build -t llm-obs/consumer-service:0.1.0 apps/consumer-service-go
+```
 
 ---
 
@@ -358,8 +420,8 @@ See [load-tests/README.md](load-tests/README.md).
 apps/
   frontend/            React + Vite + TS + Tailwind SPA
   chat-service/        FastAPI chat API (SSE, LiteLLM, Redis)
-  ingestion-service/   Kafka validate/redact/normalize worker
-  consumer-service/    Kafka → PostgreSQL persistence worker
+  ingestion-service-go/  Kafka validate/redact/normalize worker
+  consumer-service-go/   Kafka → PostgreSQL persistence worker
   metrics-service/     Dashboard aggregation APIs
 packages/
   shared/              Schemas, logging, metrics, DB models, migrations

@@ -33,7 +33,8 @@ Frontend ──HTTP/SSE──► Chat Service ──► LiteLLM ──► LLM pr
   Kafka with retries. On overflow the *oldest* event is dropped — bounded memory,
   never back-pressure on the request.
 - **Event-driven & decoupled.** Services share only the Kafka event contracts
-  (`InferenceLogEvent`, `ProcessedLogEvent`) defined once in `packages/shared`.
+  `InferenceLogEvent` is defined in `packages/shared`; the Go workers mirror it
+  and `ProcessedLogEvent` in `internal/event`.
 - **At-least-once + idempotent.** Consumers commit offsets only after durable
   handling; inserts use `ON CONFLICT DO NOTHING` keyed on `request_id`, so replays
   after a crash never duplicate rows.
@@ -44,7 +45,8 @@ Frontend ──HTTP/SSE──► Chat Service ──► LiteLLM ──► LLM pr
 
 ### Chat Service (`apps/chat-service`)
 FastAPI. Owns conversations and messages. Streams tokens via SSE (`sse-starlette`)
-and supports non-streaming JSON. Uses Redis for a recent-messages cache, session
+and supports non-streaming JSON. Keeps the model's context within a token budget by
+summarizing older turns. Uses Redis for a session
 cache and a fixed-window rate limiter (all fail-open). Multi-provider via LiteLLM;
 adding a provider is a registry entry in `services/providers.py`. Cancellation is
 handled by detecting client disconnect and aborting the stream, still persisting
@@ -55,13 +57,16 @@ partial output and logging the call as `cancelled`.
 defensively from LiteLLM/OpenAI-shaped responses. `observe_stream` covers the SSE
 path. A singleton `KafkaLogProducer` owns the async producer and drain worker.
 
-### Ingestion Service (`apps/ingestion-service`)
+> The pipeline workers are written in Go. The SDK redacts previews and errors
+> before publishing to Kafka; ingestion redacts them again.
+
+### Ingestion Service (`apps/ingestion-service-go`)
 Consumes `inference.logs`. Validates against the Pydantic schema, applies PII
 redaction (emails, cards, SSNs, API keys, IPs, phones) to previews and string
 metadata, normalizes provider/model, and republishes to `processed.logs`.
 Un-parseable messages go to `dead-letter`.
 
-### Consumer Service (`apps/consumer-service`)
+### Consumer Service (`apps/consumer-service-go`)
 Consumes `processed.logs` in batches, writes to PostgreSQL in a single
 transaction with the `provider_stats` rollup, retries transient DB failures with
 exponential backoff, and dead-letters a batch that exhausts its retries.

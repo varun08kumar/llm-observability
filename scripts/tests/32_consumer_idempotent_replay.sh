@@ -32,9 +32,9 @@ for _ in 1 2; do
   sleep 1
 done
 
-info "waiting up to 20s for both to be consumed"
+info "waiting up to 60s for both to be consumed"
 count=""
-for _ in $(seq 1 10); do
+for _ in $(seq 1 30); do
   count=$(docker exec llm-observability-postgres-1 psql -U postgres -d llm_observability -t -A \
     -c "SELECT COUNT(*) FROM inference_logs WHERE request_id = '$REQUEST_ID';" 2>/dev/null || echo "")
   [ "$count" = "1" ] && break

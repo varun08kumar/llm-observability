@@ -3,7 +3,7 @@
 # (bypassing the SDK entirely) and verifies EventProcessor.process() rejects
 # it (InvalidEventError) and IngestionConsumer routes it to the dead-letter
 # topic instead of stalling the partition or crashing - see
-# apps/ingestion-service/app/consumer.py's _handle().
+# apps/ingestion-service-go/internal/consumer's handle().
 set -uo pipefail
 cd "$(dirname "$0")"
 source ./lib.sh
