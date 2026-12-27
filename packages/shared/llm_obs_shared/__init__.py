@@ -14,7 +14,6 @@ from llm_obs_shared.logging import configure_logging, get_logger
 from llm_obs_shared.schemas import (
     InferenceLogEvent,
     InferenceStatus,
-    ProcessedLogEvent,
     TokenUsage,
 )
 from llm_obs_shared.topics import Topics
@@ -22,7 +21,6 @@ from llm_obs_shared.topics import Topics
 __all__ = [
     "Topics",
     "InferenceLogEvent",
-    "ProcessedLogEvent",
     "InferenceStatus",
     "TokenUsage",
     "configure_logging",

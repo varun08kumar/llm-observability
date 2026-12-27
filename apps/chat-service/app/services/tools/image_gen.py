@@ -7,20 +7,23 @@ auth) - so unlike xAI/OpenAI-style providers, this needs no API key at all.
 
 from __future__ import annotations
 
-import base64
 from urllib.parse import quote
 
 import httpx
 
 POLLINATIONS_URL = "https://image.pollinations.ai/prompt/{prompt}"
 
+# Only raster formats are stored and served: an SVG from another site could
+# carry script, and images are served from the app's own origin.
+IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"})
+
 
 class ImageGenError(Exception):
     pass
 
 
-async def generate_image(prompt: str) -> str:
-    """Generate an image and return it as a ``data:`` URI (base64)."""
+async def generate_image(prompt: str) -> tuple[bytes, str]:
+    """Generate an image and return its bytes and content type."""
 
     url = POLLINATIONS_URL.format(prompt=quote(prompt))
     try:
@@ -32,5 +35,6 @@ async def generate_image(prompt: str) -> str:
     except httpx.HTTPError as exc:
         raise ImageGenError(str(exc)) from exc
 
-    b64 = base64.b64encode(image_bytes).decode("ascii")
-    return f"data:{content_type};base64,{b64}"
+    if content_type not in IMAGE_TYPES:
+        raise ImageGenError(f"Image service returned {content_type}, not an image.")
+    return image_bytes, content_type

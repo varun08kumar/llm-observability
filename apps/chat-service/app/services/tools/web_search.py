@@ -9,6 +9,8 @@ engines itself. See infra/searxng/.
 from __future__ import annotations
 
 import httpx
+
+from app.services.tools.image_gen import IMAGE_TYPES
 from llm_obs_shared.logging import get_logger
 
 logger = get_logger(__name__)
@@ -123,7 +125,7 @@ async def fetch_first_working_image(
             try:
                 resp = await client.get(candidate["img_src"])
                 content_type = resp.headers.get("content-type", "").split(";")[0]
-                if resp.status_code == 200 and content_type.startswith("image/"):
+                if resp.status_code == 200 and content_type in IMAGE_TYPES:
                     return candidate, resp.content, content_type
             except httpx.HTTPError:
                 continue

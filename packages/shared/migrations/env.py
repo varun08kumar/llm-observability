@@ -14,8 +14,8 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from llm_obs_shared.db.base import Base
 from llm_obs_shared.db import models  # noqa: F401 - ensure models are imported/registered
+from llm_obs_shared.db.base import Base
 
 config = context.config
 

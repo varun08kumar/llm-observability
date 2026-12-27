@@ -16,15 +16,16 @@ from __future__ import annotations
 import functools
 import inspect
 import time
-from typing import Any, Callable, TypeVar
-
-from llm_obs_shared.correlation import get_correlation_id
-from llm_obs_shared.metrics import LLM_ERRORS_TOTAL, LLM_LATENCY_MS, LLM_REQUESTS_TOTAL
-from llm_obs_shared.schemas import InferenceLogEvent, InferenceStatus
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from llm_obs_sdk import extractor
 from llm_obs_sdk.context import current_context
 from llm_obs_sdk.runtime import get_config, get_producer
+from llm_obs_shared.correlation import get_correlation_id
+from llm_obs_shared.metrics import LLM_ERRORS_TOTAL, LLM_LATENCY_MS, LLM_REQUESTS_TOTAL
+from llm_obs_shared.pii import redact_text
+from llm_obs_shared.schemas import InferenceLogEvent, InferenceStatus
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -112,7 +113,7 @@ def observe_llm(
 
 
 def _err(exc: BaseException) -> str:
-    return f"{type(exc).__name__}: {exc}"[:500]
+    return redact_text(f"{type(exc).__name__}: {exc}")[:500]
 
 
 def _safe_bind(fn: Callable, args: tuple, kwargs: dict) -> dict:

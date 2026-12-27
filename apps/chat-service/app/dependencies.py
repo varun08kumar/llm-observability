@@ -12,15 +12,15 @@ import uuid
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
-from llm_obs_shared.db.session import Database
 from redis.asyncio import Redis
 
 from app.config import Settings, get_settings
 from app.services.auth import TokenError, verify_token
-from app.services.cache import ConversationCache, RateLimiter
-from app.services.chat_service import ChatService
-from app.services.job_queue import ChatJobQueue
-from app.services.llm_client import LLMClient
+from app.services.cache import RateLimiter
+from app.services.chat.job_queue import ChatJobQueue
+from app.services.chat.service import ChatService
+from app.services.llm.client import LLMClient
+from llm_obs_shared.db.session import Database
 
 
 @dataclass
@@ -28,14 +28,15 @@ class AppContainer:
     settings: Settings
     database: Database
     redis: Redis
-    cache: ConversationCache
     rate_limiter: RateLimiter
+    auth_ip_limiter: RateLimiter
+    auth_email_limiter: RateLimiter
     llm: LLMClient
     job_queue: ChatJobQueue
     chat_service: ChatService
 
     @classmethod
-    def build(cls, settings: Settings) -> "AppContainer":
+    def build(cls, settings: Settings) -> AppContainer:
         database = Database(
             settings.database_url,
             pool_size=settings.db_pool_size,
@@ -48,26 +49,33 @@ class AppContainer:
             socket_connect_timeout=5,
             socket_timeout=5,
         )
-        cache = ConversationCache(
-            redis, ttl_s=settings.conversation_cache_ttl_s, max_messages=settings.recent_messages_cache
-        )
         rate_limiter = RateLimiter(
             redis,
             limit=settings.rate_limit_requests,
             window_s=settings.rate_limit_window_s,
             enabled=settings.rate_limit_enabled,
         )
+        auth_ip_limiter, auth_email_limiter = (
+            RateLimiter(
+                redis,
+                limit=limit,
+                window_s=settings.rate_limit_window_s,
+                enabled=settings.rate_limit_enabled,
+            )
+            for limit in (settings.auth_rate_limit_per_ip, settings.auth_rate_limit_per_email)
+        )
         llm = LLMClient(settings)
         job_queue = ChatJobQueue(redis, stream=settings.chat_job_stream, group=settings.chat_job_group)
         chat_service = ChatService(
-            db=database, cache=cache, llm=llm, settings=settings, redis=redis, job_queue=job_queue
+            db=database, llm=llm, settings=settings, redis=redis, job_queue=job_queue
         )
         return cls(
             settings=settings,
             database=database,
             redis=redis,
-            cache=cache,
             rate_limiter=rate_limiter,
+            auth_ip_limiter=auth_ip_limiter,
+            auth_email_limiter=auth_email_limiter,
             llm=llm,
             job_queue=job_queue,
             chat_service=chat_service,
@@ -88,6 +96,14 @@ def get_chat_service(c: AppContainer = Depends(container)) -> ChatService:
 
 def get_rate_limiter(c: AppContainer = Depends(container)) -> RateLimiter:
     return c.rate_limiter
+
+
+def get_auth_ip_limiter(c: AppContainer = Depends(container)) -> RateLimiter:
+    return c.auth_ip_limiter
+
+
+def get_auth_email_limiter(c: AppContainer = Depends(container)) -> RateLimiter:
+    return c.auth_email_limiter
 
 
 def get_db(c: AppContainer = Depends(container)) -> Database:
@@ -120,7 +136,7 @@ def get_identity(
     try:
         payload = verify_token(access_token, expected_type="access", settings=settings)
     except TokenError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated") from None
 
     return Identity(
         user_id=payload.user_id,

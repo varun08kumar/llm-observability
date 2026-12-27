@@ -15,17 +15,14 @@ Design goals (in priority order):
 from __future__ import annotations
 
 import asyncio
-import json
-from typing import Optional
 
+from llm_obs_sdk.config import SdkConfig
 from llm_obs_shared.logging import get_logger
 from llm_obs_shared.metrics import (
     KAFKA_MESSAGES_PRODUCED_TOTAL,
     KAFKA_PUBLISH_LATENCY_MS,
 )
 from llm_obs_shared.schemas import InferenceLogEvent
-
-from llm_obs_sdk.config import SdkConfig
 
 logger = get_logger(__name__)
 
@@ -37,7 +34,7 @@ class KafkaLogProducer:
         self._config = config
         self._queue: asyncio.Queue[InferenceLogEvent] = asyncio.Queue(maxsize=config.queue_max_size)
         self._producer = None  # type: ignore[var-annotated]
-        self._worker: Optional[asyncio.Task] = None
+        self._worker: asyncio.Task | None = None
         self._started = False
         self._connected = False
         self._dropped = 0
@@ -109,7 +106,7 @@ class KafkaLogProducer:
             if self._connected:
                 try:
                     await asyncio.wait_for(self._queue.join(), timeout=self._config.flush_timeout_s)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     logger.warning("Timed out flushing SDK queue on shutdown")
             self._worker.cancel()
             try:

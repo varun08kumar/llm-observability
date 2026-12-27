@@ -7,10 +7,10 @@ callers never have to pass identifiers down into the inference function.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Iterator
 
 session_id_var: ContextVar[str | None] = ContextVar("obs_session_id", default=None)
 conversation_id_var: ContextVar[str | None] = ContextVar("obs_conversation_id", default=None)
@@ -74,7 +74,7 @@ def observation_context(
         # was bound to is being torn down either way, so there's nothing to
         # leak by skipping a reset that can't apply — just swallow it rather
         # than let it surface as an unretrieved task exception.
-        for var, token in zip(variables, tokens):
+        for var, token in zip(variables, tokens, strict=True):
             try:
                 var.reset(token)
             except ValueError:

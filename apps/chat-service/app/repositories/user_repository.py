@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from llm_obs_shared.db.models import User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from llm_obs_shared.db.models import User
 
 
 class UserRepository:

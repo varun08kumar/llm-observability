@@ -2,47 +2,11 @@
 
 from __future__ import annotations
 
-import json
-from typing import Any
-
-from llm_obs_shared.logging import get_logger
 from redis.asyncio import Redis
 
+from llm_obs_shared.logging import get_logger
+
 logger = get_logger(__name__)
-
-
-class ConversationCache:
-    """Caches recent messages per conversation to avoid hot-path DB reads."""
-
-    def __init__(self, redis: Redis, *, ttl_s: int, max_messages: int) -> None:
-        self._redis = redis
-        self._ttl = ttl_s
-        self._max_messages = max_messages
-
-    @staticmethod
-    def _key(conversation_id: str) -> str:
-        return f"conv:{conversation_id}:messages"
-
-    async def get_messages(self, conversation_id: str) -> list[dict[str, Any]] | None:
-        try:
-            raw = await self._redis.get(self._key(conversation_id))
-        except Exception:  # noqa: BLE001 - cache is best-effort
-            logger.warning("Redis get failed; falling back to DB")
-            return None
-        return json.loads(raw) if raw else None
-
-    async def set_messages(self, conversation_id: str, messages: list[dict[str, Any]]) -> None:
-        trimmed = messages[-self._max_messages :]
-        try:
-            await self._redis.set(self._key(conversation_id), json.dumps(trimmed), ex=self._ttl)
-        except Exception:  # noqa: BLE001
-            logger.warning("Redis set failed; skipping cache write")
-
-    async def invalidate(self, conversation_id: str) -> None:
-        try:
-            await self._redis.delete(self._key(conversation_id))
-        except Exception:  # noqa: BLE001
-            pass
 
 
 class RateLimiter:

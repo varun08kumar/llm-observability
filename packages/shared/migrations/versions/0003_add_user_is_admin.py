@@ -5,8 +5,8 @@ Revises: 0002_add_users
 Create Date: 2026-07-20
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0003_add_user_is_admin"
 down_revision = "0002_add_users"

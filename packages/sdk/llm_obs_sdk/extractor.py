@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from llm_obs_shared.pii import redact_text
 from llm_obs_shared.schemas import TokenUsage
 
 
@@ -25,6 +26,7 @@ def preview(text: str | None, max_chars: int) -> str:
     if not text:
         return ""
     text = str(text)
+    text = redact_text(text)
     return text if len(text) <= max_chars else text[:max_chars]
 
 

@@ -15,16 +15,18 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.tools import tool as lc_tool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.prebuilt import create_react_agent
 
 from app.config import Settings
-from app.services.web_search import WebSearchError, format_results_for_model
-from app.services.web_search import web_search as _do_web_search
+from app.services.tools.web_search import WebSearchError, format_results_for_model
+from app.services.tools.web_search import web_search as _do_web_search
 
 
 class _LiteLLMChat(BaseChatModel):
     litellm_model: str
     request_timeout: float = 60.0
+    max_tokens: int | None = None
 
     @property
     def _llm_type(self) -> str:
@@ -83,12 +85,17 @@ class _LiteLLMChat(BaseChatModel):
             })
         return AIMessage(content=content, tool_calls=tool_calls, usage_metadata=metadata)
 
+    def bind_tools(self, tools, **kwargs):
+        formatted = [convert_to_openai_tool(t) for t in tools]
+        return self.bind(tools=formatted, **kwargs)
+
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         resp = litellm.completion(
             model=self.litellm_model,
             messages=self._to_litellm(messages),
             stop=stop,
             timeout=self.request_timeout,
+            max_tokens=self.max_tokens,
             **kwargs,
         )
         return ChatResult(generations=[ChatGeneration(message=self._to_ai_message(resp))])
@@ -99,28 +106,46 @@ class _LiteLLMChat(BaseChatModel):
             messages=self._to_litellm(messages),
             stop=stop,
             timeout=self.request_timeout,
+            max_tokens=self.max_tokens,
             **kwargs,
         )
         return ChatResult(generations=[ChatGeneration(message=self._to_ai_message(resp))])
 
     async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
-        if kwargs.get("tools"):
-            result = await self._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
-            content = result.generations[0].message.content
-            if content:
-                yield ChatGenerationChunk(message=AIMessageChunk(content=content))
-            return
         resp = await litellm.acompletion(
             model=self.litellm_model,
             messages=self._to_litellm(messages),
             stop=stop,
             timeout=self.request_timeout,
+            max_tokens=self.max_tokens,
             stream=True,
+            stream_options={"include_usage": True},
+            **kwargs,
         )
+        usage = None
         async for chunk in resp:
+            usage = getattr(chunk, "usage", None) or usage
+            if not chunk.choices:
+                continue
             delta = chunk.choices[0].delta
-            if delta.content:
-                yield ChatGenerationChunk(message=AIMessageChunk(content=delta.content))
+            tool_call_chunks = [
+                {"name": tc.function.name, "args": tc.function.arguments, "id": tc.id, "index": tc.index}
+                for tc in getattr(delta, "tool_calls", None) or []
+            ]
+            if delta.content or tool_call_chunks:
+                yield ChatGenerationChunk(message=AIMessageChunk(
+                    content=delta.content or "",
+                    tool_call_chunks=tool_call_chunks,
+                ))
+        if usage:
+            yield ChatGenerationChunk(message=AIMessageChunk(
+                content="",
+                usage_metadata={
+                    "input_tokens": usage.prompt_tokens,
+                    "output_tokens": usage.completion_tokens,
+                    "total_tokens": usage.total_tokens,
+                },
+            ))
 
 
 def _make_tools(settings: Settings) -> list:
@@ -141,7 +166,9 @@ def _make_tools(settings: Settings) -> list:
 
 
 def build_agent(*, model: str, settings: Settings):
-    llm = _LiteLLMChat(litellm_model=model, request_timeout=settings.llm_timeout_s)
+    llm = _LiteLLMChat(
+        litellm_model=model, request_timeout=settings.llm_timeout_s, max_tokens=settings.max_reply_tokens
+    )
     return create_react_agent(llm, _make_tools(settings))
 
 

@@ -7,13 +7,11 @@ here so callers never manage the wiring themselves.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from llm_obs_sdk.config import SdkConfig
 from llm_obs_sdk.producer import KafkaLogProducer
 
 _config: SdkConfig = SdkConfig()
-_producer: Optional[KafkaLogProducer] = None
+_producer: KafkaLogProducer | None = None
 
 
 def get_config() -> SdkConfig:

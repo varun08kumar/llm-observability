@@ -38,22 +38,14 @@ PROVIDERS: dict[str, ProviderInfo] = {
             ModelInfo("gpt-4.1-mini", "GPT-4.1 mini", 1_000_000),
         ],
     ),
-    "anthropic": ProviderInfo(
-        id="anthropic",
-        label="Anthropic",
-        api_key_setting="anthropic_api_key",
-        models=[
-            ModelInfo("anthropic/claude-3-5-sonnet-latest", "Claude 3.5 Sonnet", 200_000),
-            ModelInfo("anthropic/claude-3-5-haiku-latest", "Claude 3.5 Haiku", 200_000),
-        ],
-    ),
     "groq": ProviderInfo(
         id="groq",
         label="Groq",
         api_key_setting="groq_api_key",
         models=[
-            ModelInfo("groq/llama-3.3-70b-versatile", "Llama 3.3 70B", 128_000),
-            ModelInfo("groq/llama-3.1-8b-instant", "Llama 3.1 8B", 128_000),
+            ModelInfo("groq/openai/gpt-oss-20b", "GPT-OSS 20B", 131_072),
+            ModelInfo("groq/openai/gpt-oss-120b", "GPT-OSS 120B", 131_072),
+            ModelInfo("groq/qwen/qwen3.8-27b", "Qwen 3.8 27B", 131_072),
         ],
     ),
     "gemini": ProviderInfo(
@@ -61,8 +53,18 @@ PROVIDERS: dict[str, ProviderInfo] = {
         label="Google Gemini",
         api_key_setting="gemini_api_key",
         models=[
-            ModelInfo("gemini/gemini-1.5-flash", "Gemini 1.5 Flash", 1_000_000),
-            ModelInfo("gemini/gemini-1.5-pro", "Gemini 1.5 Pro", 2_000_000),
+            ModelInfo("gemini/gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", 1_048_576),
+            ModelInfo("gemini/gemini-3.5-flash", "Gemini 3.5 Flash", 1_048_576),
+        ],
+    ),
+    "anthropic": ProviderInfo(
+        id="anthropic",
+        label="Anthropic",
+        api_key_setting="anthropic_api_key",
+        models=[
+            ModelInfo("anthropic/claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000),
+            ModelInfo("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", 1_000_000),
+            ModelInfo("anthropic/claude-opus-5-6", "Claude Opus 5.6", 1_000_000),
         ],
     ),
     "xai": ProviderInfo(

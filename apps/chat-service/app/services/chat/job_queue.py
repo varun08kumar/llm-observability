@@ -4,7 +4,7 @@ Durability model: the HTTP handler enqueues a job *after* the user's
 message is already persisted to Postgres (see ``ChatService.prepare``),
 then relays live events back to the client over a Redis Pub/Sub channel
 scoped to that request. Every chat-service replica also runs a background
-consumer in the same consumer group (see ``app.services.chat_worker``), so
+consumer in the same consumer group (see ``app.services.chat.worker``), so
 if the replica that accepted the request dies before finishing, any
 surviving replica reclaims the still-pending job (via ``XAUTOCLAIM`` after
 an idle timeout) and finishes it — the assistant's reply still gets
@@ -25,9 +25,10 @@ import socket
 import uuid
 from typing import Any
 
-from llm_obs_shared.logging import get_logger
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
+
+from llm_obs_shared.logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -77,5 +78,14 @@ class ChatJobQueue:
                     out.append((mid, json.loads(fields[_JOB_FIELD])))
         return out
 
+    async def touch(self, message_id: str) -> None:
+        """Reset the job's idle time (XCLAIM to ourselves, no redelivery)."""
+
+        await self._redis.xclaim(
+            self._stream, self._group, self._consumer, min_idle_time=0, message_ids=[message_id], justid=True
+        )
+
     async def ack(self, message_id: str) -> None:
         await self._redis.xack(self._stream, self._group, message_id)
+        # Finished jobs are never read again; keeping them would grow Redis forever.
+        await self._redis.xdel(self._stream, message_id)
