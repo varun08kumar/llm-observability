@@ -11,7 +11,7 @@ var rules = []rule{
 	{"[REDACTED_EMAIL]", regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`)},
 	{"[REDACTED_CARD]", regexp.MustCompile(`\b(?:\d[ \-]*?){13,16}\b`)},
 	{"[REDACTED_SSN]", regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)},
-	{"[REDACTED_API_KEY]", regexp.MustCompile(`\b(?:sk|pk|rk)-[A-Za-z0-9]{16,}\b`)},
+	{"[REDACTED_API_KEY]", regexp.MustCompile(`\b(?:(?:sk|pk|rk|gsk|xai)[-_][A-Za-z0-9_\-]{16,}|AIza[A-Za-z0-9_\-]{30,})`)},
 	{"[REDACTED_IP]", regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)},
 	{"[REDACTED_PHONE]", regexp.MustCompile(`(?:\+?\d{1,3}[\s.\-]?)?(?:\(?\d{3}\)?[\s.\-]?)\d{3}[\s.\-]?\d{4}`)},
 }

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -27,7 +28,7 @@ func Load() *Config {
 		ProcessedTopic:        getEnv("PROCESSED_TOPIC", "processed.logs"),
 		DeadLetterTopic:       getEnv("DEAD_LETTER_TOPIC", "dead-letter"),
 		ConsumerGroup:         getEnv("CONSUMER_GROUP", "consumer-service"),
-		DatabaseURL:           mustEnv("DATABASE_URL"),
+		DatabaseURL:           pgxURL(mustEnv("DATABASE_URL")),
 		DBPoolSize:            getEnvInt("DB_POOL_SIZE", 10),
 		BatchMaxSize:          getEnvInt("BATCH_MAX_SIZE", 200),
 		BatchMaxWait:          time.Duration(getEnvInt("BATCH_MAX_WAIT_MS", 1000)) * time.Millisecond,
@@ -35,6 +36,11 @@ func Load() *Config {
 		WriteBackoffBase:      time.Duration(getEnvFloat("WRITE_BACKOFF_BASE_S", 0.2)*1000) * time.Millisecond,
 		WriteBackoffMax:       time.Duration(getEnvFloat("WRITE_BACKOFF_MAX_S", 10)*1000) * time.Millisecond,
 	}
+}
+
+// pgxURL drops the SQLAlchemy driver suffix, which pgx does not understand.
+func pgxURL(url string) string {
+	return strings.Replace(url, "postgresql+asyncpg://", "postgresql://", 1)
 }
 
 func mustEnv(key string) string {

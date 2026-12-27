@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strconv"
 	"time"
 
 	kafka "github.com/segmentio/kafka-go"
 
 	"chatbot/consumer-service/internal/config"
 	"chatbot/consumer-service/internal/event"
+	"chatbot/consumer-service/internal/health"
 	"chatbot/consumer-service/internal/repository"
 )
 
@@ -42,6 +44,7 @@ func New(cfg *config.Config, repo *repository.Repository) *Consumer {
 		Topic:        cfg.DeadLetterTopic,
 		Balancer:     &kafka.LeastBytes{},
 		RequiredAcks: kafka.RequireOne,
+		BatchTimeout: 5 * time.Millisecond,
 	}
 	return &Consumer{cfg: cfg, repo: repo, reader: reader, dlq: dlq}
 }
@@ -60,10 +63,22 @@ func (c *Consumer) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("read batch: %w", err)
+			// Kafka is unreachable: wait and try again rather than exit.
+			slog.Error("read failed, retrying", "error", err)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Second):
+			}
+			continue
 		}
 		if len(msgs) == 0 {
 			continue
+		}
+
+		for _, msg := range msgs {
+			health.Consumed.WithLabelValues(msg.Topic).Inc()
+			health.Lag.WithLabelValues(msg.Topic, strconv.Itoa(msg.Partition)).Set(float64(max(msg.HighWaterMark-msg.Offset-1, 0)))
 		}
 
 		if err := c.persistWithRetry(ctx, batch); err != nil {
@@ -96,16 +111,23 @@ func (c *Consumer) readBatch(ctx context.Context) ([]event.ProcessedLogEvent, []
 			if err == context.DeadlineExceeded {
 				break
 			}
+			// Keep what was already read: dropping it and committing a later
+			// offset would lose those messages.
+			if len(msgs) > 0 && ctx.Err() == nil {
+				break
+			}
 			return events, msgs, err
 		}
 
 		var e event.ProcessedLogEvent
 		if err := json.Unmarshal(msg.Value, &e); err != nil {
+			health.DeadLettered.WithLabelValues("consumer-service", "invalid").Inc()
 			c.sendToDLQ(ctx, msg, fmt.Sprintf("parse error: %v", err))
 			msgs = append(msgs, msg)
 			continue
 		}
 		if e.RequestID == "" {
+			health.DeadLettered.WithLabelValues("consumer-service", "invalid").Inc()
 			c.sendToDLQ(ctx, msg, "missing request_id")
 			msgs = append(msgs, msg)
 			continue
@@ -118,14 +140,18 @@ func (c *Consumer) readBatch(ctx context.Context) ([]event.ProcessedLogEvent, []
 
 func (c *Consumer) persistWithRetry(ctx context.Context, events []event.ProcessedLogEvent) error {
 	for attempt := 1; ; attempt++ {
+		start := time.Now()
 		written, err := c.repo.InsertBatch(ctx, events)
 		if err == nil {
+			health.InsertLatency.WithLabelValues("inference_logs").Observe(float64(time.Since(start).Microseconds()) / 1000)
+			health.RowsWritten.WithLabelValues("inference_logs").Add(float64(written))
 			repository.LogBatch(len(events), written)
 			return nil
 		}
 		if attempt > c.cfg.WriteMaxRetries {
 			for _, e := range events {
 				raw, _ := json.Marshal(e)
+				health.DeadLettered.WithLabelValues("consumer-service", "write_failed").Inc()
 				c.sendToDLQ(ctx, kafka.Message{Key: []byte(e.RequestID), Value: raw},
 					fmt.Sprintf("db write failed: %v", err))
 			}

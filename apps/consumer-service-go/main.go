@@ -5,10 +5,12 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 
 	"chatbot/consumer-service/internal/config"
 	"chatbot/consumer-service/internal/consumer"
+	"chatbot/consumer-service/internal/health"
 	"chatbot/consumer-service/internal/repository"
 )
 
@@ -29,6 +31,13 @@ func main() {
 
 	repo := repository.New(pool)
 	c := consumer.New(cfg, repo)
+
+	var running atomic.Bool
+	running.Store(true)
+	health.Serve(ctx, ":8003", health.Handler(map[string]health.Check{
+		"database": func(ctx context.Context) bool { return pool.Ping(ctx) == nil },
+		"consumer": func(context.Context) bool { return running.Load() },
+	}))
 
 	if err := c.Run(ctx); err != nil {
 		slog.Error("consumer service exited with error", "error", err)
