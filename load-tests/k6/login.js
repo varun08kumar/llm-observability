@@ -1,3 +1,5 @@
+import { randomBytes } from "k6/crypto";
+import encoding from "k6/encoding";
 import http from "k6/http";
 import { check, sleep } from "k6";
 import { Trend } from "k6/metrics";
@@ -22,7 +24,7 @@ const json = { headers: { "Content-Type": "application/json" }, timeout: "60s" }
 
 export function setup() {
   const run = Date.now();
-  const password = `k6-${run}-${Math.random().toString(36).slice(2)}`;
+  const password = `k6-${run}-${encoding.b64encode(randomBytes(16), "rawurl")}`;
   const emails = [];
   for (let i = 0; i < ACCOUNTS; i++) {
     const email = `k6-${run}-${i}@example.com`;

@@ -32,9 +32,11 @@ test("the time range is kept in the URL", async ({ page }) => {
 for (const width of [1280, 800]) {
   test(`the floating buttons do not cover the time filters at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
-    // A trial click fails if another element would receive it.
+    // The click fails if another element would receive it.
     for (const name of ["7d", "30d"]) {
-      await page.getByRole("button", { name, exact: true }).click({ trial: true, timeout: 3000 });
+      const button = page.getByRole("button", { name, exact: true });
+      await button.click({ timeout: 3000 });
+      await expect(button).toHaveAttribute("aria-pressed", "true");
     }
   });
 }

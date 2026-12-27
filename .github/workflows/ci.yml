@@ -39,7 +39,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ./packages/shared ./packages/sdk ./apps/chat-service pytest pytest-asyncio fakeredis ruff
+      # Exact, hashed versions; the header of the file says how to update it from requirements-ci.in.
+      - run: pip install --only-binary :all: --require-hashes -r requirements-ci.txt
+      - run: pip install --only-binary :all: --no-deps ./packages/shared ./packages/sdk ./apps/chat-service
       - run: ruff check apps packages
       - run: python -m pytest -q
         working-directory: apps/chat-service
@@ -158,9 +160,9 @@ jobs:
       - name: Browser tests
         working-directory: apps/frontend
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npx playwright test
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/playwright test
 
       - name: Dump logs on failure
         if: failure()
