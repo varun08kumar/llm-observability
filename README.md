@@ -160,7 +160,8 @@ dashboards query.
 4. While a reply runs, the worker keeps claiming its job. If the server dies,
    another one reclaims the job and saves the text already shown.
 
-**Pictures.** A generated or searched image from the last few messages is sent
+**Pictures.** You can upload a PNG or JPEG (up to 5 MB); it is re-encoded, which
+removes camera metadata. An uploaded, generated or searched image from the last few messages is sent
 with your question to models that can see images (Claude, Gemini, Qwen). Other
 models are told they cannot see it.
 

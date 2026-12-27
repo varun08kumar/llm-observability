@@ -17,6 +17,7 @@ from app.api.schemas import (
     ImageGenerateResponse,
     ImageSearchRequest,
     ImageSearchResponse,
+    ImageUploadResponse,
     ProviderOut,
     TokenUsageOut,
 )
@@ -30,6 +31,7 @@ from app.dependencies import (
     verify_csrf,
 )
 from app.services.chat.service import ChatService, ConversationNotFound, MessageNotFound
+from app.services.chat.uploads import MAX_UPLOAD_BYTES, UploadError
 from app.services.llm.client import LLMError
 from app.services.llm.providers import PROVIDERS
 from app.services.tools.image_gen import ImageGenError
@@ -178,6 +180,40 @@ async def search_image(
     except WebSearchError as exc:
         raise HTTPException(status_code=502, detail=f"Image search failed: {exc}") from None
     return ImageSearchResponse(**result)
+
+
+async def _read_upload(request: Request) -> bytes:
+    """The request body, refused as soon as it passes the size limit."""
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="That picture is over 5 MB. Upload a smaller one.")
+    return bytes(body)
+
+
+@router.post("/images/upload", response_model=ImageUploadResponse, dependencies=[Depends(verify_csrf)])
+async def upload_image(
+    request: Request,
+    conversation_id: str | None = None,
+    identity: Identity = Depends(get_identity),
+    service: ChatService = Depends(get_chat_service),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> ImageUploadResponse:
+    """Add the user's own PNG or JPEG to a conversation. The body is the file."""
+
+    await _enforce_rate_limit(limiter, identity)
+    data = await _read_upload(request)
+    try:
+        result = await service.upload_image(
+            user_id=identity.user_id, conversation_id=conversation_id, data=data
+        )
+    except ConversationNotFound:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    except UploadError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from None
+    return ImageUploadResponse(**result)
 
 
 @router.post("/chat/dummy", response_model=ChatResponse)

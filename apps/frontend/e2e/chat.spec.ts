@@ -40,3 +40,18 @@ test("a provider error is shown to the user", async ({ page }) => {
   await send(page, "Tell me something");
   await expect(page.getByText("The model is busy")).toBeVisible();
 });
+
+test("an uploaded picture appears in the chat", async ({ page }) => {
+  await register(page);
+  await page.getByLabel("Picture file").setInputFiles({
+    name: "dot.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpRkAAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+
+  await expect(page.getByRole("img", { name: "Uploaded picture" })).toBeVisible();
+  await expect(page.getByText("Picture added. Ask me about it.")).toBeVisible();
+});

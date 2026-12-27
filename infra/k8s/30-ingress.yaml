@@ -36,6 +36,8 @@ metadata:
     nginx.ingress.kubernetes.io/rewrite-target: /$2
     # Stream SSE responses without buffering.
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    # Picture uploads: the service limit is 5 MB.
+    nginx.ingress.kubernetes.io/proxy-body-size: "6m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
 spec:

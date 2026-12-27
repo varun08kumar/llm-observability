@@ -23,7 +23,7 @@ export function ChatPage() {
   const { data: detail } = useConversation(conversationId);
   const initialMessages = useMemo(() => detail?.messages ?? EMPTY, [detail]);
 
-  const { messages, streaming, usage, latencyMs, error, toolStatus, send, sendImage, sendImageSearch, cancel } = useChat(
+  const { messages, streaming, usage, latencyMs, error, toolStatus, send, sendImage, sendImageSearch, uploadImage, cancel } = useChat(
     conversationId,
     initialMessages,
     (id) => navigate(`/c/${id}`),
@@ -63,7 +63,7 @@ export function ChatPage() {
         />
 
         {error && (
-          <div className="mx-auto w-full max-w-3xl px-4 py-1 text-sm text-red-500">⚠ {error}</div>
+          <div role="alert" className="mx-auto w-full max-w-3xl px-4 py-1 text-sm text-red-500">⚠ {error}</div>
         )}
 
         <UsageBar usage={usage} latencyMs={latencyMs} model={model} />
@@ -72,6 +72,7 @@ export function ChatPage() {
           onSend={(t) => send(t, model)}
           onSendImage={sendImage}
           onSendImageSearch={sendImageSearch}
+          onUploadImage={uploadImage}
           onCancel={cancel}
         />
       </section>
