@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from app.repositories.conversation_repository import ConversationRepository, MessageRepository
 from app.repositories.image_repository import ImageRepository
 from app.services.chat.history import derive_title
 from app.services.chat.models import ConversationNotFound
+from app.services.chat.uploads import clean_picture
 from app.services.tools.image_gen import generate_image
 from app.services.tools.web_search import WebSearchError, fetch_first_working_image, image_search
 
@@ -31,6 +33,51 @@ class ImageTurnsMixin:
         async with self._db.session() as session:
             image = await ImageRepository(session).get_for_user(image_id, user_id=user_id)
             return None if image is None else (image.data, image.content_type)
+
+    async def upload_image(
+        self, *, user_id: str, conversation_id: str | None, data: bytes
+    ) -> dict[str, Any]:
+        """Save the user's own picture as a turn, so later questions can use it."""
+
+        picture, content_type = await asyncio.to_thread(clean_picture, data)
+        # The file name is never kept: it can contain personal details.
+        label = "Uploaded picture"
+
+        async with self._db.session() as session:
+            conv_repo = ConversationRepository(session)
+            msg_repo = MessageRepository(session)
+
+            if conversation_id:
+                if await conv_repo.get(conversation_id, user_id=user_id) is None:
+                    raise ConversationNotFound(conversation_id)
+            else:
+                conversation_id = (await conv_repo.create(user_id=user_id, title=label)).id
+
+            user_message = await msg_repo.add(conversation_id=conversation_id, role="user", content="")
+            image_id = await ImageRepository(session).add(
+                message_id=user_message.id, content_type=content_type, data=picture
+            )
+            user_message.content = f"![{label}](/api/images/{image_id})"
+            assistant_message = await msg_repo.add(
+                conversation_id=conversation_id, role="assistant", content="Picture added. Ask me about it."
+            )
+            await conv_repo.touch(conversation_id)
+
+        return {
+            "conversation_id": conversation_id,
+            "user_message": {
+                "id": user_message.id,
+                "role": "user",
+                "content": user_message.content,
+                "created_at": user_message.created_at,
+            },
+            "assistant_message": {
+                "id": assistant_message.id,
+                "role": "assistant",
+                "content": assistant_message.content,
+                "created_at": assistant_message.created_at,
+            },
+        }
 
     async def generate_image(
         self, *, user_id: str, conversation_id: str | None, prompt: str

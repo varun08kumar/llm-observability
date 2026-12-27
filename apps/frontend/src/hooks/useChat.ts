@@ -24,6 +24,7 @@ const localId = () => `local-${Date.now()}-${localCounter++}`;
 // small bursts trickle out character-by-character while large backlogs
 // self-accelerate instead of leaving the UI "typing" for tens of seconds
 // after the network side already finished.
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const TYPING_TICK_MS = 20;
 const TYPING_REVEAL_FRACTION = 0.12;
 
@@ -271,6 +272,18 @@ export function useChat(
     [runImageAction],
   );
 
+  const uploadImage = useCallback(
+    (file: File) => {
+      // Checked here too: the proxy rejects a much larger file without a readable message.
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setError("That picture is over 5\u00a0MB. Upload a smaller one.");
+        return;
+      }
+      runImageAction("Uploading picture…", (cid) => api.uploadImage(file, cid), "Picture upload failed");
+    },
+    [runImageAction],
+  );
+
   const cancel = useCallback(() => {
     // Tell the backend directly, first — don't wait on it, and don't rely
     // solely on it inferring cancellation from the connection dropping
@@ -309,11 +322,13 @@ export function useChat(
     send,
     sendImage,
     sendImageSearch,
+    uploadImage,
     cancel,
   } as ChatState & {
     send: (text: string, model: string | null, editMessageId?: string) => void;
     sendImage: (prompt: string) => Promise<void>;
     sendImageSearch: (query: string) => Promise<void>;
+    uploadImage: (file: File) => void;
     cancel: () => void;
   };
 }

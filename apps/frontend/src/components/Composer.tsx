@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Mode = "chat" | "generate" | "search";
 
@@ -7,6 +7,7 @@ interface Props {
   onSend: (text: string) => void;
   onSendImage: (prompt: string) => void;
   onSendImageSearch: (query: string) => void;
+  onUploadImage: (file: File) => void;
   onCancel: () => void;
 }
 
@@ -16,9 +17,10 @@ const PLACEHOLDERS: Record<Mode, string> = {
   search: "What photo are you looking for?",
 };
 
-export function Composer({ streaming, onSend, onSendImage, onSendImageSearch, onCancel }: Props) {
+export function Composer({ streaming, onSend, onSendImage, onSendImageSearch, onUploadImage, onCancel }: Props) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("chat");
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const toggle = (target: Mode) => setMode((m) => (m === target ? "chat" : target));
 
@@ -48,6 +50,31 @@ export function Composer({ streaming, onSend, onSendImage, onSendImageSearch, on
     <div className="px-4 pb-4 pt-2">
       <div className="mx-auto max-w-3xl">
         <div className="flex items-end gap-2 rounded-2xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <input
+            ref={fileRef}
+            type="file"
+            name="picture"
+            accept="image/png,image/jpeg"
+            aria-label="Picture file"
+            tabIndex={-1}
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              // Cleared so that picking the same file again still triggers a change.
+              e.target.value = "";
+              if (file) onUploadImage(file);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={streaming}
+            aria-label="Upload a picture"
+            title="Upload a picture (PNG or JPEG, up to 5 MB)"
+            className={`${modeButtonClass(false)} touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-30`}
+          >
+            <UploadIcon />
+          </button>
           <button
             onClick={() => toggle("generate")}
             aria-label="Generate an image instead of a chat reply"
@@ -119,6 +146,14 @@ function SearchIcon() {
       <rect x="3" y="3" width="18" height="18" rx="2" />
       <circle cx="10" cy="10" r="3.5" />
       <path d="M20 20l-4-4" />
+    </svg>
+  );
+}
+
+function UploadIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12" />
     </svg>
   );
 }

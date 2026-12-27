@@ -12,6 +12,9 @@ import type { Components } from "react-markdown";
 // by our own API (/api/images/...).
 const IMAGE_LOAD_TIMEOUT_MS = 15_000;
 
+// A user message that is only an uploaded picture. Other user text stays plain.
+const UPLOADED_PICTURE = /^!\[Uploaded picture\]\((\/api\/images\/[0-9a-f]{32})\)$/;
+
 function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -177,6 +180,7 @@ interface BubbleProps {
 function Bubble({ message, streaming, toolStatus, isLast, busy, onEdit, onContinue }: BubbleProps) {
   const isUser = message.role === "user";
   const empty = message.content.length === 0;
+  const picture = isUser ? UPLOADED_PICTURE.exec(message.content)?.[1] : undefined;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
   const [copied, setCopied] = useState(false);
@@ -184,7 +188,7 @@ function Bubble({ message, streaming, toolStatus, isLast, busy, onEdit, onContin
   // Edits are only meaningful once the backend has assigned a real message
   // id (see useChat.ts's onStart reconciliation) — a still-optimistic
   // "local-..." id has nothing on the server yet to truncate from.
-  const editable = isUser && !busy && !message.id.startsWith("local-");
+  const editable = isUser && !picture && !busy && !message.id.startsWith("local-");
   const canContinue = !isUser && isLast && !busy && !empty;
 
   const startEdit = () => {
@@ -278,6 +282,8 @@ function Bubble({ message, streaming, toolStatus, isLast, busy, onEdit, onContin
             <span />
             <span />
           </span>
+        ) : picture ? (
+          <MarkdownImage src={picture} alt="Uploaded picture" />
         ) : isUser ? (
           message.content
         ) : (

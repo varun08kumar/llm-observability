@@ -83,6 +83,16 @@ export const api = {
     const { data } = await client.post("/images/search", { query, conversation_id: conversationId });
     return data;
   },
+  async uploadImage(
+    file: File,
+    conversationId: string | null,
+  ): Promise<{ conversation_id: string; user_message: Message; assistant_message: Message }> {
+    const { data } = await client.post("/images/upload", file, {
+      params: conversationId ? { conversation_id: conversationId } : undefined,
+      headers: { "Content-Type": file.type },
+    });
+    return data;
+  },
   async getProviders(): Promise<ProviderInfo[]> {
     const { data } = await client.get<ProviderInfo[]>("/providers");
     return data;

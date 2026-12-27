@@ -61,6 +61,12 @@ class ImageSearchResponse(BaseModel):
     assistant_message: MessageOut
 
 
+class ImageUploadResponse(BaseModel):
+    conversation_id: str
+    user_message: MessageOut
+    assistant_message: MessageOut
+
+
 class ConversationOut(BaseModel):
     id: str
     title: str
