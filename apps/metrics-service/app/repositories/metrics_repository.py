@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from llm_obs_shared.db.session import Database
 from sqlalchemy import text
 
 from app.window import TimeWindow
+from llm_obs_shared.db.session import Database
 
 _SUCCESS = "success"
 

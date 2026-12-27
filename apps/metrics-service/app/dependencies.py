@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, HTTPException, Request, status
-from llm_obs_shared.db.session import Database
 
 from app.config import Settings, get_settings
-from app.repository import MetricsRepository
+from app.repositories.metrics_repository import MetricsRepository
 from app.services.auth import TokenError, verify_token
+from llm_obs_shared.db.session import Database
 
 
 def get_database(request: Request) -> Database:
@@ -39,5 +39,5 @@ def get_identity(
     try:
         payload = verify_token(access_token, expected_type="access", settings=settings)
     except TokenError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated") from None
     return Identity(user_id=payload.user_id)
