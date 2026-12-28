@@ -28,7 +28,7 @@ resp=$(curl -s -c "$JAR" -b "$JAR" -X POST "$CHAT_BASE/chat" -H "Content-Type: a
 sleep 3
 
 liveness=$(http_code "http://localhost:8003/health")
-if [ "$liveness" = "200" ]; then
+if [[ "$liveness" = "200" ]]; then
   pass "log-writer-service liveness still 200 while Postgres is down (did not crash)"
 else
   fail "log-writer-service liveness -> $liveness with Postgres down"
