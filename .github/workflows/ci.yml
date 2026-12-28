@@ -46,6 +46,8 @@ jobs:
       - run: ruff check apps packages
       - run: python -m pytest -q
         working-directory: apps/chat-service
+      - run: python -m pytest -q
+        working-directory: apps/metrics-service
 
   go:
     runs-on: ubuntu-latest
@@ -136,8 +138,6 @@ jobs:
           echo "POSTGRES_PASSWORD=ci-$(openssl rand -hex 8)" >> .env
           # Later lines win: the model must belong to the provider whose key CI has.
           echo "DEFAULT_MODEL=groq/openai/gpt-oss-20b" >> .env
-          # Short replies keep the suite inside the free plan's token limits.
-          echo "MAX_REPLY_TOKENS=500" >> .env
           echo "SEARXNG_SECRET_KEY=$(openssl rand -hex 32)" >> .env
 
       - name: Start the stack
