@@ -27,14 +27,15 @@ func Load() *Config {
 		KafkaBootstrapServers: getEnv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
 		ProcessedTopic:        getEnv("PROCESSED_TOPIC", "processed.logs"),
 		DeadLetterTopic:       getEnv("DEAD_LETTER_TOPIC", "dead-letter"),
-		ConsumerGroup:         getEnv("CONSUMER_GROUP", "consumer-service"),
-		DatabaseURL:           pgxURL(mustEnv("DATABASE_URL")),
-		DBPoolSize:            getEnvInt("DB_POOL_SIZE", 10),
-		BatchMaxSize:          getEnvInt("BATCH_MAX_SIZE", 200),
-		BatchMaxWait:          time.Duration(getEnvInt("BATCH_MAX_WAIT_MS", 1000)) * time.Millisecond,
-		WriteMaxRetries:       getEnvInt("WRITE_MAX_RETRIES", 5),
-		WriteBackoffBase:      time.Duration(getEnvFloat("WRITE_BACKOFF_BASE_S", 0.2)*1000) * time.Millisecond,
-		WriteBackoffMax:       time.Duration(getEnvFloat("WRITE_BACKOFF_MAX_S", 10)*1000) * time.Millisecond,
+		// Kept from the service's old name: Kafka stores read positions per group.
+		ConsumerGroup:    getEnv("CONSUMER_GROUP", "consumer-service"),
+		DatabaseURL:      pgxURL(mustEnv("DATABASE_URL")),
+		DBPoolSize:       getEnvInt("DB_POOL_SIZE", 10),
+		BatchMaxSize:     getEnvInt("BATCH_MAX_SIZE", 200),
+		BatchMaxWait:     time.Duration(getEnvInt("BATCH_MAX_WAIT_MS", 1000)) * time.Millisecond,
+		WriteMaxRetries:  getEnvInt("WRITE_MAX_RETRIES", 5),
+		WriteBackoffBase: time.Duration(getEnvFloat("WRITE_BACKOFF_BASE_S", 0.2)*1000) * time.Millisecond,
+		WriteBackoffMax:  time.Duration(getEnvFloat("WRITE_BACKOFF_MAX_S", 10)*1000) * time.Millisecond,
 	}
 }
 

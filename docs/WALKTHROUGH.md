@@ -28,7 +28,7 @@ architecture. For the deep architectural dive see
                                             │
                                      Kafka: processed.logs
                                             │
-                                    Consumer Service
+                                    Log Writer Service
                                     (batch insert · retry/backoff · DLQ)
                                             │
                                         PostgreSQL ◄── Grafana ◄── Prometheus

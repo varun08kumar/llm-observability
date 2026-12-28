@@ -19,7 +19,7 @@ Frontend ──HTTP/SSE──► Chat Service ──► LiteLLM ──► LLM pr
                             ▼
                    Kafka topic: processed.logs
                             │
-                   Consumer Service   (batch · retry/backoff · DLQ · idempotent)
+                   Log Writer Service   (batch · retry/backoff · DLQ · idempotent)
                             ▼
                        PostgreSQL
                           ▲   ▲
@@ -66,7 +66,7 @@ redaction (emails, cards, SSNs, API keys, IPs, phones) to previews and string
 metadata, normalizes provider/model, and republishes to `processed.logs`.
 Un-parseable messages go to `dead-letter`.
 
-### Consumer Service (`apps/consumer-service-go`)
+### Log Writer Service (`apps/log-writer-service-go`)
 Consumes `processed.logs` in batches, writes to PostgreSQL in a single
 transaction with the `provider_stats` rollup, retries transient DB failures with
 exponential backoff, and dead-letters a batch that exhausts its retries.

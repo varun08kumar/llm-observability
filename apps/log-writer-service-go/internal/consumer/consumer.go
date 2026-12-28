@@ -11,10 +11,10 @@ import (
 
 	kafka "github.com/segmentio/kafka-go"
 
-	"chatbot/consumer-service/internal/config"
-	"chatbot/consumer-service/internal/event"
-	"chatbot/consumer-service/internal/health"
-	"chatbot/consumer-service/internal/repository"
+	"chatbot/log-writer-service/internal/config"
+	"chatbot/log-writer-service/internal/event"
+	"chatbot/log-writer-service/internal/health"
+	"chatbot/log-writer-service/internal/repository"
 )
 
 type dlqMessage struct {
@@ -121,13 +121,13 @@ func (c *Consumer) readBatch(ctx context.Context) ([]event.ProcessedLogEvent, []
 
 		var e event.ProcessedLogEvent
 		if err := json.Unmarshal(msg.Value, &e); err != nil {
-			health.DeadLettered.WithLabelValues("consumer-service", "invalid").Inc()
+			health.DeadLettered.WithLabelValues("log-writer-service", "invalid").Inc()
 			c.sendToDLQ(ctx, msg, fmt.Sprintf("parse error: %v", err))
 			msgs = append(msgs, msg)
 			continue
 		}
 		if e.RequestID == "" {
-			health.DeadLettered.WithLabelValues("consumer-service", "invalid").Inc()
+			health.DeadLettered.WithLabelValues("log-writer-service", "invalid").Inc()
 			c.sendToDLQ(ctx, msg, "missing request_id")
 			msgs = append(msgs, msg)
 			continue
@@ -151,7 +151,7 @@ func (c *Consumer) persistWithRetry(ctx context.Context, events []event.Processe
 		if attempt > c.cfg.WriteMaxRetries {
 			for _, e := range events {
 				raw, _ := json.Marshal(e)
-				health.DeadLettered.WithLabelValues("consumer-service", "write_failed").Inc()
+				health.DeadLettered.WithLabelValues("log-writer-service", "write_failed").Inc()
 				c.sendToDLQ(ctx, kafka.Message{Key: []byte(e.RequestID), Value: raw},
 					fmt.Sprintf("db write failed: %v", err))
 			}

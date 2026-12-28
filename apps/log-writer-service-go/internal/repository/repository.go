@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"chatbot/consumer-service/internal/event"
+	"chatbot/log-writer-service/internal/event"
 )
 
 type Repository struct{ pool *pgxpool.Pool }

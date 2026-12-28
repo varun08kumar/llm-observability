@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [ingestion-service-go, consumer-service-go]
+        service: [ingestion-service-go, log-writer-service-go]
     defaults:
       run:
         working-directory: apps/${{ matrix.service }}
@@ -82,8 +82,8 @@ jobs:
           # Go services: self-contained, context is their own directory.
           - service: ingestion-service-go
             context: apps/ingestion-service-go
-          - service: consumer-service-go
-            context: apps/consumer-service-go
+          - service: log-writer-service-go
+            context: apps/log-writer-service-go
       fail-fast: false
     steps:
       - uses: actions/checkout@v5

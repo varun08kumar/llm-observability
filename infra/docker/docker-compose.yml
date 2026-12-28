@@ -194,10 +194,10 @@ services:
     ports:
       - "8002:8002"
 
-  consumer-service:
+  log-writer-service:
     <<: *app-common
     build:
-      context: ../../apps/consumer-service-go
+      context: ../../apps/log-writer-service-go
       dockerfile: Dockerfile
     depends_on:
       postgres:
@@ -210,6 +210,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PROCESSED_TOPIC: processed.logs
       DEAD_LETTER_TOPIC: dead-letter
+      # The old service name, kept so Kafka remembers what was already saved.
       CONSUMER_GROUP: consumer-service
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-llm_observability}
     ports:

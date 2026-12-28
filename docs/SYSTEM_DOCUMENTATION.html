@@ -414,7 +414,7 @@ flowchart TB
     CHAT["chat-service&lt;br/&gt;FastAPI · auth, chat, conversations"]
     MET["metrics-service&lt;br/&gt;FastAPI · dashboard queries"]
     ING["ingestion-service&lt;br/&gt;FastAPI · Kafka producer"]
-    CON["consumer-service&lt;br/&gt;Kafka consumer"]
+    CON["log-writer-service&lt;br/&gt;Kafka consumer"]
   end
 
   PG[("PostgreSQL")]
@@ -566,7 +566,7 @@ flowchart TB
     CHK["chat-service&lt;br/&gt;Deployment · HPA 2-10 replicas"]
     MEK["metrics-service&lt;br/&gt;Deployment · HPA 2-6 replicas"]
     IGK["ingestion-service&lt;br/&gt;Deployment"]
-    COK["consumer-service&lt;br/&gt;Deployment"]
+    COK["log-writer-service&lt;br/&gt;Deployment"]
     MIG["db-migrate&lt;br/&gt;Job, runs once pre-traffic"]
     PGK[("postgres")]
     RDK[("redis")]
@@ -755,7 +755,7 @@ flowchart TB
           <ul>
             <li>Operational visibility into the event pipeline itself, independent of the app.</li>
             <li>Every inference call chat-service makes is published as an event to the <code>inference.logs</code> topic.</li>
-            <li><code>consumer-service</code> reads that topic, redacts PII, and writes structured rows into Postgres - which is what both the personal dashboard and the two Grafana usage views ultimately read.</li>
+            <li><code>log-writer-service</code> reads that topic, redacts PII, and writes structured rows into Postgres - which is what both the personal dashboard and the two Grafana usage views ultimately read.</li>
           </ul>
         </div>
       </div>
@@ -770,8 +770,8 @@ flowchart TB
           <tr><td class="mono">users</td><td class="mono">id, email, password_hash, is_admin</td><td>chat-service</td><td>Registered accounts. Not a foreign key target for conversations/messages.</td></tr>
           <tr><td class="mono">conversations</td><td class="mono">id, user_id, title, status</td><td>chat-service</td><td>One row per chat thread.</td></tr>
           <tr><td class="mono">messages</td><td class="mono">id, conversation_id, role, content</td><td>chat-service (+ worker)</td><td>Every turn - persisted before the LLM call, and again after.</td></tr>
-          <tr><td class="mono">inference_logs</td><td class="mono">request_id, user_id, provider, model, latency_ms, status, tokens</td><td>consumer-service</td><td>Redacted, structured record of every inference call, arriving asynchronously off Kafka.</td></tr>
-          <tr><td class="mono">provider_stats</td><td class="mono">provider, rolling aggregates</td><td>consumer-service</td><td>Maintained incrementally as each event lands, for cheap read paths.</td></tr>
+          <tr><td class="mono">inference_logs</td><td class="mono">request_id, user_id, provider, model, latency_ms, status, tokens</td><td>log-writer-service</td><td>Redacted, structured record of every inference call, arriving asynchronously off Kafka.</td></tr>
+          <tr><td class="mono">provider_stats</td><td class="mono">provider, rolling aggregates</td><td>log-writer-service</td><td>Maintained incrementally as each event lands, for cheap read paths.</td></tr>
         </tbody>
       </table>
     </section>

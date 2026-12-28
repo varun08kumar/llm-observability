@@ -30,7 +30,7 @@ check_ready() {
 
 check_ready "chat-service"      "http://localhost:8001/health/ready" "database redis"
 check_ready "ingestion-service" "http://localhost:8002/health/ready" "consumer"
-check_ready "consumer-service"  "http://localhost:8003/health/ready" "database consumer"
+check_ready "log-writer-service"  "http://localhost:8003/health/ready" "database consumer"
 check_ready "metrics-service"   "http://localhost:8004/health/ready" "database"
 
 summary

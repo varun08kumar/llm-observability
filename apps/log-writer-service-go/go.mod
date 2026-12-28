@@ -1,4 +1,4 @@
-module chatbot/consumer-service
+module chatbot/log-writer-service
 
 go 1.22
 

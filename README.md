@@ -26,7 +26,7 @@ Kafka to PostgreSQL - without ever blocking the user request.
                                             │
                                      Kafka: processed.logs
                                             │
-                                    Consumer Service
+                                    Log Writer Service
                                     (batch insert · retry/backoff · DLQ)
                                             │
                                         PostgreSQL ◄── Grafana ◄── Prometheus
@@ -129,12 +129,13 @@ service, no invite needed), and start chatting.
 | `frontend`           | 3000 | React/Vite SPA - chat + live dashboard                          |
 | `chat-service`       | 8001 | Chat API, SSE streaming, conversations, SDK auto-logging        |
 | `ingestion-service`  | 8002 | Consumes `inference.logs` → validate/redact/normalize → publish |
-| `consumer-service`   | 8003 | Consumes `processed.logs` → batched idempotent inserts          |
+| `log-writer-service`   | 8003 | Consumes `processed.logs` → batched idempotent inserts          |
 | `metrics-service`    | 8004 | Read-only dashboard aggregation APIs                            |
 
 The two pipeline workers are written in Go (`apps/ingestion-service-go` and
-`apps/consumer-service-go`). `consumer-service` means the worker that *consumes*
-processed logs and writes them to PostgreSQL.
+`apps/log-writer-service-go`). `log-writer-service` writes processed logs to
+PostgreSQL. Its Kafka consumer group is still named `consumer-service`, so that
+upgrading does not lose its read position.
 
 Shared code lives in `packages/`:
 
@@ -301,7 +302,7 @@ Full DDL: `packages/shared/llm_obs_shared/db/models.py` (four tables:
 - **Chat data and telemetry are separate tables on separate write paths.**
   `conversations`/`messages` are written synchronously by chat-service inline
   with the request; `inference_logs` is written asynchronously, minutes or
-  seconds later, by consumer-service off the Kafka pipeline. They're not even
+  seconds later, by log-writer-service off the Kafka pipeline. They're not even
   in the same transaction - a stalled telemetry pipeline can never block a
   chat response.
 - **`inference_logs.request_id` is the idempotency key** (`UNIQUE`, inserted
@@ -329,7 +330,7 @@ Full DDL: `packages/shared/llm_obs_shared/db/models.py` (four tables:
   purely an internal ordering convenience.
 - **`provider_stats` is a small denormalized rollup**, not always computed
   from `inference_logs`. Cheap to read for the dashboard's provider panel,
-  at the cost of consumer-service having to remember to update it on every
+  at the cost of log-writer-service having to remember to update it on every
   insert - it can drift from the raw table if that logic and the table ever
   disagree.
 
@@ -341,7 +342,7 @@ Full DDL: `packages/shared/llm_obs_shared/db/models.py` (four tables:
   consumer can restart, fall behind, or crash without dropping chat traffic
   or losing already-produced events. A direct HTTP-POST version would have
   been faster to build and is a legitimate choice at lower volume.
-- **Batched, idempotent inserts in consumer-service**, not one `INSERT` per
+- **Batched, idempotent inserts in log-writer-service**, not one `INSERT` per
   event - trades a small amount of visibility latency (rows aren't in
   Postgres the instant they're produced) for materially higher write
   throughput and fewer round trips at volume.
@@ -396,7 +397,7 @@ migration Job and an NGINX Ingress. Build & push the images first (tags
 
 ```bash
 docker build -t llm-obs/ingestion-service:0.1.0 apps/ingestion-service-go
-docker build -t llm-obs/consumer-service:0.1.0 apps/consumer-service-go
+docker build -t llm-obs/log-writer-service:0.1.0 apps/log-writer-service-go
 ```
 
 ---
@@ -421,7 +422,7 @@ apps/
   frontend/            React + Vite + TS + Tailwind SPA
   chat-service/        FastAPI chat API (SSE, LiteLLM, Redis)
   ingestion-service-go/  Kafka validate/redact/normalize worker
-  consumer-service-go/   Kafka → PostgreSQL persistence worker
+  log-writer-service-go/   Kafka → PostgreSQL persistence worker
   metrics-service/     Dashboard aggregation APIs
 packages/
   shared/              Schemas, logging, metrics, DB models, migrations

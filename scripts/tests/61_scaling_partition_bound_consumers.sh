@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# ingestion-service and consumer-service scale by Kafka consumer group
+# ingestion-service and log-writer-service scale by Kafka consumer group
 # semantics, not CPU alone reaching an arbitrary ceiling: a partition can
 # only be actively consumed by one group member at a time, so scaling a
 # consumer group beyond the topic's partition count leaves extra replicas
 # permanently idle. infra/k8s/22-ingestion-service.yaml and
-# 23-consumer-service.yaml cap maxReplicas at 3, matching the partition
+# 23-log-writer-service.yaml cap maxReplicas at 3, matching the partition
 # count infra/docker's kafka-init is *supposed* to create.
 #
 # This checks the ACTUAL running topic's partition count (not an assumed

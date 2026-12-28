@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"chatbot/consumer-service/internal/config"
-	"chatbot/consumer-service/internal/consumer"
-	"chatbot/consumer-service/internal/health"
-	"chatbot/consumer-service/internal/repository"
+	"chatbot/log-writer-service/internal/config"
+	"chatbot/log-writer-service/internal/consumer"
+	"chatbot/log-writer-service/internal/health"
+	"chatbot/log-writer-service/internal/repository"
 )
 
 func main() {
@@ -40,7 +40,7 @@ func main() {
 	}))
 
 	if err := c.Run(ctx); err != nil {
-		slog.Error("consumer service exited with error", "error", err)
+		slog.Error("log writer service exited with error", "error", err)
 		os.Exit(1)
 	}
 }

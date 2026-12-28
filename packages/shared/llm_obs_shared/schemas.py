@@ -3,7 +3,7 @@
 ``InferenceLogEvent`` is produced by the SDK onto ``inference.logs``.
 The Go ingestion service turns these into ``ProcessedLogEvent`` on
 ``processed.logs`` after validation, redaction and normalisation, and is what
-the consumer service persists to PostgreSQL.
+the log writer service persists to PostgreSQL.
 
 Both models are Pydantic v2 and are the single source of truth for the wire
 format — services import them rather than hand-rolling dicts.
