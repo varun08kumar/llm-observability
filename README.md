@@ -118,7 +118,7 @@ service, no invite needed), and start chatting.
 | Dashboard (your usage)| http://localhost:3000/dashboard      |
 | Chat API (OpenAPI)    | http://localhost:8001/docs           |
 | Metrics API           | http://localhost:8004/docs           |
-| Kafka UI              | http://localhost:8080                |
+| Kafka UI              | http://localhost:8081                |
 | Prometheus            | http://localhost:9090                |
 | Grafana (all-users)   | http://localhost:3001 (admin/admin)  |
 

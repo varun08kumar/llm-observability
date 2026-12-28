@@ -122,7 +122,7 @@ dashboarding layer.
 
 ![Prometheus targets — all services up](screenshots/05-prometheus-targets.jpg)
 
-## Kafka UI (`localhost:8080`)
+## Kafka UI (`localhost:8081`)
 
 Cluster/topic browser for the `inference.logs` → `processed.logs` →
 `dead-letter` pipeline.
@@ -147,4 +147,4 @@ python3 scripts/dev_up.py --down     # tear down
 | Metrics API docs | http://localhost:8004/docs |
 | Grafana | http://localhost:3001 (admin/admin) |
 | Prometheus | http://localhost:9090 |
-| Kafka UI | http://localhost:8080 |
+| Kafka UI | http://localhost:8081 |
