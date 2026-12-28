@@ -26,7 +26,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-llm_observability}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -41,7 +41,7 @@ services:
     networks: [llmobs]
     command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      - "6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -63,7 +63,7 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
       KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: "/var/lib/kafka/data"
       # Single-broker cluster: internal topics must use RF=1 (the KRaft/Kafka
       # default of 3 would leave __consumer_offsets stuck under-replicated,
@@ -104,7 +104,7 @@ services:
       kafka:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "8081:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
@@ -132,6 +132,8 @@ services:
     image: searxng/searxng:2026.7.19-6da6eee26
     restart: unless-stopped
     networks: [llmobs]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET_KEY:?set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
     volumes:
       - ../searxng/settings.yml:/etc/searxng/settings.yml:ro
     ports:
@@ -147,8 +149,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       searxng:
@@ -164,7 +166,11 @@ services:
       XAI_API_KEY: ${XAI_API_KEY:-}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-gpt-4o-mini}
+      AUTH_RATE_LIMIT_PER_IP: ${AUTH_RATE_LIMIT_PER_IP:-300}
       SEARXNG_URL: http://searxng:8080
+      CONTEXT_TOKEN_BUDGET: ${CONTEXT_TOKEN_BUDGET:-8000}
+      CONTEXT_KEEP_TOKENS: ${CONTEXT_KEEP_TOKENS:-4000}
+      MAX_REPLY_TOKENS: ${MAX_REPLY_TOKENS:-2000}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set — see .env.example}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
@@ -173,31 +179,40 @@ services:
   ingestion-service:
     <<: *app-common
     build:
-      context: ../..
-      dockerfile: apps/ingestion-service/Dockerfile
+      context: ../../apps/ingestion-service-go
+      dockerfile: Dockerfile
     depends_on:
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     environment:
-      <<: *kafka-env
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INFERENCE_TOPIC: inference.logs
+      PROCESSED_TOPIC: processed.logs
+      DEAD_LETTER_TOPIC: dead-letter
+      CONSUMER_GROUP: ingestion-service
+      PII_REDACTION_ENABLED: "true"
     ports:
       - "8002:8002"
 
-  consumer-service:
+  log-writer-service:
     <<: *app-common
     build:
-      context: ../..
-      dockerfile: apps/consumer-service/Dockerfile
+      context: ../../apps/log-writer-service-go
+      dockerfile: Dockerfile
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
     environment:
-      <<: *kafka-env
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-llm_observability}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PROCESSED_TOPIC: processed.logs
+      DEAD_LETTER_TOPIC: dead-letter
+      # The old service name, kept so Kafka remembers what was already saved.
+      CONSUMER_GROUP: consumer-service
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-llm_observability}
     ports:
       - "8003:8003"
 

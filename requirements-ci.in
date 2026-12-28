@@ -1,0 +1,7 @@
+./packages/shared
+./packages/sdk
+./apps/chat-service
+pytest
+pytest-asyncio
+fakeredis
+ruff

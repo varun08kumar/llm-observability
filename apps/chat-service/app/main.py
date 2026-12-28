@@ -8,15 +8,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from app.api import routes_auth, routes_chat, routes_conversations, routes_images
+from app.config import get_settings
+from app.dependencies import AppContainer
+from app.services.chat.worker import run_worker
 from llm_obs_sdk import SdkConfig, configure_sdk, shutdown_sdk
 from llm_obs_shared.fastapi_obs import install_observability
 from llm_obs_shared.logging import configure_logging, get_logger
-from starlette.middleware.base import BaseHTTPMiddleware
-
-from app.api import routes_auth, routes_chat, routes_conversations
-from app.config import get_settings
-from app.dependencies import AppContainer
-from app.services.chat_worker import run_worker
 
 logger = get_logger(__name__)
 
@@ -111,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_auth.router)
     app.include_router(routes_chat.router)
     app.include_router(routes_conversations.router)
+    app.include_router(routes_images.router)
     return app
 
 

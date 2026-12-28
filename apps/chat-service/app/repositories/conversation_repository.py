@@ -6,11 +6,12 @@ persistence-agnostic (repository pattern).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
+from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from llm_obs_shared.db.models import Conversation, ConversationStatus, Message
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class ConversationRepository:
@@ -52,7 +53,7 @@ class ConversationRepository:
         stmt = (
             update(Conversation)
             .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
-            .values(status=ConversationStatus.DELETED.value, updated_at=datetime.now(timezone.utc))
+            .values(status=ConversationStatus.DELETED.value, updated_at=datetime.now(UTC))
         )
         result = await self._session.execute(stmt)
         return result.rowcount > 0
@@ -61,12 +62,22 @@ class ConversationRepository:
         await self._session.execute(
             update(Conversation)
             .where(Conversation.id == conversation_id)
-            .values(updated_at=datetime.now(timezone.utc))
+            .values(updated_at=datetime.now(UTC))
         )
 
     async def set_title(self, conversation_id: str, title: str) -> None:
         await self._session.execute(
             update(Conversation).where(Conversation.id == conversation_id).values(title=title)
+        )
+
+    async def set_summary(
+        self, conversation_id: str, summary: str | None, *, through: tuple[datetime, str] | None
+    ) -> None:
+        through_at, through_id = through or (None, None)
+        await self._session.execute(
+            update(Conversation)
+            .where(Conversation.id == conversation_id)
+            .values(summary=summary, summary_through_at=through_at, summary_through_id=through_id)
         )
 
     async def count_active(self) -> int:
@@ -86,12 +97,27 @@ class MessageRepository:
         await self._session.flush()
         return message
 
-    async def history(self, conversation_id: str, *, limit: int = 30) -> list[Message]:
+    async def history(
+        self, conversation_id: str, *, limit: int, after: tuple[datetime, str] | None = None
+    ) -> list[Message]:
+        # Fetch the latest `limit` messages (desc), then re-sort ascending so
+        # the model sees them in chronological order. Without the subquery the
+        # plain .limit() would return the *oldest* N messages, cutting off
+        # recent context in long conversations.
+        conditions = [Message.conversation_id == conversation_id]
+        if after:
+            conditions.append(tuple_(Message.created_at, Message.id) > tuple_(*after))
+        latest = (
+            select(Message.id)
+            .where(*conditions)
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(limit)
+            .subquery()
+        )
         stmt = (
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.id.in_(select(latest.c.id)))
             .order_by(Message.created_at.asc(), Message.id.asc())
-            .limit(limit)
         )
         return list((await self._session.execute(stmt)).scalars().all())
 

@@ -22,10 +22,10 @@ scrape_configs:
       - targets: ["ingestion-service:8002"]
         labels: { service: ingestion-service }
 
-  - job_name: consumer-service
+  - job_name: log-writer-service
     static_configs:
-      - targets: ["consumer-service:8003"]
-        labels: { service: consumer-service }
+      - targets: ["log-writer-service:8003"]
+        labels: { service: log-writer-service }
 
   - job_name: metrics-service
     static_configs:

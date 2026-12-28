@@ -26,8 +26,13 @@ import jwt
 from app.config import Settings
 
 
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+def hash_password(password: str, rounds: int) -> str:
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds)).decode()
+
+
+def needs_rehash(password_hash: str, rounds: int) -> bool:
+    # bcrypt hashes look like $2b$12$..., where 12 is the work factor.
+    return password_hash.split("$")[2] != f"{rounds:02d}"
 
 
 def verify_password(password: str, password_hash: str) -> bool:

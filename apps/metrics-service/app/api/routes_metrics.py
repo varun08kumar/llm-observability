@@ -12,7 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 
 from app.dependencies import Identity, get_identity, get_repository
-from app.repository import MetricsRepository
+from app.repositories.metrics_repository import MetricsRepository
 from app.window import available_windows, resolve_window
 
 router = APIRouter(prefix="/metrics", tags=["metrics"])

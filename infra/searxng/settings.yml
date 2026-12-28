@@ -5,7 +5,8 @@
 use_default_settings: true
 
 server:
-  secret_key: "4850cc4393d403d17fd06b3cb07fbb710a43fe9279b99943d1aa75087fbcff09"
+  # Overridden by the SEARXNG_SECRET environment variable.
+  secret_key: "set-by-SEARXNG_SECRET"
   limiter: false
 
 search:

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from llm_obs_shared.settings import BaseServiceSettings
 from pydantic import Field
+
+from llm_obs_shared.settings import BaseServiceSettings
 
 
 class Settings(BaseServiceSettings):
@@ -23,19 +24,31 @@ class Settings(BaseServiceSettings):
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
-    conversation_cache_ttl_s: int = 3600
-    recent_messages_cache: int = 20
 
     # Rate limiting (fixed window per user).
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 60
     rate_limit_window_s: int = 60
+    # Password hashing work factor. Each step doubles the CPU time; 10 is the
+    # OWASP minimum for bcrypt.
+    bcrypt_rounds: int = Field(default=10, ge=10, le=15)
+    # Login/signup limits. Per email+IP stops password guessing on one account;
+    # the higher per-IP cap leaves room for offices sharing an address.
+    auth_rate_limit_per_email: int = 10
+    auth_rate_limit_per_ip: int = 300
+    # Only this host's X-Real-IP header is believed (the nginx frontend).
+    trusted_proxy_host: str = "frontend"
 
     # LLM
     default_provider: str = "openai"
     default_model: str = "gpt-4o-mini"
     llm_timeout_s: float = 60.0
-    max_history_messages: int = 30
+    # Context sent to the model. Past the budget (estimated tokens of history),
+    # older turns are summarized and only the newest `keep` tokens go verbatim.
+    context_token_budget: int = Field(default=8_000, ge=200)
+    context_keep_tokens: int = Field(default=4_000, ge=100)
+    max_reply_tokens: int = Field(default=2_000, ge=100)
+    max_history_messages: int = 200  # upper bound on rows read per turn
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
     groq_api_key: str | None = None
@@ -72,6 +85,7 @@ class Settings(BaseServiceSettings):
     chat_job_claim_idle_ms: int = 30_000
     chat_job_claim_interval_s: float = 10.0
     chat_job_relay_timeout_s: float = 120.0
+    chat_worker_concurrency: int = 10
     # Every streamed token is also appended to a short-lived Redis key so
     # that if the worker crashes mid-stream, whichever worker reclaims the
     # orphaned job can persist exactly what was already shown to the user

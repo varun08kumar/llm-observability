@@ -18,13 +18,9 @@ info "stopping kafka"
 stop_container kafka
 sleep 2
 
-csrf=$(csrf)
-started=$(date +%s)
-resp=$(curl -s -w "\n%{http_code}" -c "$JAR" -b "$JAR" -X POST "$CHAT_BASE/chat" \
-  -H "Content-Type: application/json" -H "X-CSRF-Token: $csrf" \
-  -d '{"message":"say hi in 3 words","stream":false}')
-elapsed=$(( $(date +%s) - started ))
-code=$(echo "$resp" | tail -1)
+chat_once "say hi in 3 words"
+code=$CHAT_CODE
+elapsed=$CHAT_SECONDS
 
 if [ "$code" = "200" ]; then
   pass "POST /chat still completes (200) with Kafka down - inference is never blocked on logging"

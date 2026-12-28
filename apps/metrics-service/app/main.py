@@ -6,12 +6,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from llm_obs_shared.db.session import Database
-from llm_obs_shared.fastapi_obs import install_observability
-from llm_obs_shared.logging import configure_logging, get_logger
 
 from app.api import routes_metrics
 from app.config import get_settings
+from llm_obs_shared.db.session import Database
+from llm_obs_shared.fastapi_obs import install_observability
+from llm_obs_shared.logging import configure_logging, get_logger
 
 logger = get_logger(__name__)
 

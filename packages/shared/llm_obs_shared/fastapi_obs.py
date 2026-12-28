@@ -7,7 +7,7 @@ stays free of a web-framework dependency.
 
 from __future__ import annotations
 
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from llm_obs_shared.asgi import PrometheusMiddleware
 from llm_obs_shared.metrics import render_latest

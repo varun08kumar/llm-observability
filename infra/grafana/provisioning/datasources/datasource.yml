@@ -15,7 +15,7 @@ datasources:
   # counts) isn't something Prometheus can answer well — that would mean
   # a `user_id` label on every metric, and with real users that's
   # unbounded cardinality. That data already lives in Postgres
-  # (`inference_logs.user_id`, populated by consumer-service) and is
+  # (`inference_logs.user_id`, populated by log-writer-service) and is
   # queried directly for the "Per-User Usage" dashboard instead.
   - name: Postgres
     uid: postgres

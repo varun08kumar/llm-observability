@@ -11,9 +11,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-kafka = [
-    "aiokafka>=0.11",
-]
 db = [
     "sqlalchemy[asyncio]>=2.0.30",
     "asyncpg>=0.29",

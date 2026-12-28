@@ -34,3 +34,11 @@ htmlcov/
 
 # Misc
 *.sqlite3
+# Playwright
+test-results/
+playwright-report/
+
+# TypeScript build output
+vite.config.js
+vite.config.d.ts
+*.tsbuildinfo

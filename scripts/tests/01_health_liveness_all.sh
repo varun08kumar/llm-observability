@@ -11,7 +11,7 @@ echo "=== 01: liveness (/health) on every backend service ==="
 declare -A SERVICES=(
   [chat-service]="http://localhost:8001/health"
   [ingestion-service]="http://localhost:8002/health"
-  [consumer-service]="http://localhost:8003/health"
+  [log-writer-service]="http://localhost:8003/health"
   [metrics-service]="http://localhost:8004/health"
 )
 

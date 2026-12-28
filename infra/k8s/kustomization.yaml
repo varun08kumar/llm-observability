@@ -14,7 +14,7 @@ resources:
   - 20-migrate-job.yaml
   - 21-chat-service.yaml
   - 22-ingestion-service.yaml
-  - 23-consumer-service.yaml
+  - 23-log-writer-service.yaml
   - 24-metrics-service.yaml
   - 25-frontend.yaml
   - 30-ingress.yaml

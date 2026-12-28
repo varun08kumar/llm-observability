@@ -18,12 +18,3 @@ class Topics(str, Enum):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return self.value
-
-
-#: Consumer group ids, colocated with the topic definitions for discoverability.
-class ConsumerGroups(str, Enum):
-    INGESTION = "ingestion-service"
-    CONSUMER = "consumer-service"
-
-    def __str__(self) -> str:  # pragma: no cover - trivial
-        return self.value

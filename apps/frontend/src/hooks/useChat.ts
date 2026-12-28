@@ -207,6 +207,8 @@ export function useChat(
             setError(message);
             setStreaming(false);
             cancelRef.current = null;
+            // The conversation was saved even though the reply failed.
+            qc.invalidateQueries({ queryKey: ["conversations"] });
           },
         },
       );
@@ -271,6 +273,8 @@ export function useChat(
     [runImageAction],
   );
 
+  const clearError = useCallback(() => setError(null), []);
+
   const cancel = useCallback(() => {
     // Tell the backend directly, first — don't wait on it, and don't rely
     // solely on it inferring cancellation from the connection dropping
@@ -291,7 +295,8 @@ export function useChat(
     setToolStatus(null);
     setStreaming(false);
     setLatencyMs(performance.now() - startRef.current);
-  }, [stopTypingLoop, appendToLastAssistant]);
+    qc.invalidateQueries({ queryKey: ["conversations"] });
+  }, [stopTypingLoop, appendToLastAssistant, qc]);
 
   // Abort any in-flight stream and stop the typing timer on unmount.
   useEffect(() => () => {
@@ -310,10 +315,12 @@ export function useChat(
     sendImage,
     sendImageSearch,
     cancel,
+    clearError,
   } as ChatState & {
     send: (text: string, model: string | null, editMessageId?: string) => void;
     sendImage: (prompt: string) => Promise<void>;
     sendImageSearch: (query: string) => Promise<void>;
     cancel: () => void;
+    clearError: () => void;
   };
 }

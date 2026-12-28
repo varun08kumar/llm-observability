@@ -12,13 +12,13 @@ import time
 from types import TracebackType
 from typing import Any
 
-from llm_obs_shared.correlation import get_correlation_id
-from llm_obs_shared.metrics import LLM_ERRORS_TOTAL, LLM_LATENCY_MS, LLM_REQUESTS_TOTAL
-from llm_obs_shared.schemas import InferenceLogEvent, InferenceStatus, TokenUsage
-
 from llm_obs_sdk import extractor
 from llm_obs_sdk.context import current_context
 from llm_obs_sdk.runtime import get_config, get_producer
+from llm_obs_shared.correlation import get_correlation_id
+from llm_obs_shared.metrics import LLM_ERRORS_TOTAL, LLM_LATENCY_MS, LLM_REQUESTS_TOTAL
+from llm_obs_shared.pii import redact_text
+from llm_obs_shared.schemas import InferenceLogEvent, InferenceStatus, TokenUsage
 
 
 class observe_stream:
@@ -60,8 +60,9 @@ class observe_stream:
         if not text:
             return
         # Only keep enough characters to build the preview; discard the rest.
-        remaining = self._config.preview_chars - sum(len(part) for part in self._buffer)
+        remaining = self._config.preview_chars + 200 - sum(len(part) for part in self._buffer)
         if remaining > 0:
+            # Keep some extra so redaction sees whole values before the cut.
             self._buffer.append(str(text)[:remaining])
 
     def set_usage(self, *, prompt_tokens: int = 0, completion_tokens: int = 0, total_tokens: int | None = None) -> None:
@@ -78,7 +79,7 @@ class observe_stream:
     def mark_cancelled(self) -> None:
         self._status = InferenceStatus.CANCELLED
 
-    async def __aenter__(self) -> "observe_stream":
+    async def __aenter__(self) -> observe_stream:
         self._started = time.perf_counter()
         return self
 
@@ -92,7 +93,7 @@ class observe_stream:
             self._status = (
                 InferenceStatus.TIMEOUT if isinstance(exc, TimeoutError) else InferenceStatus.ERROR
             )
-            self._error = f"{type(exc).__name__}: {exc}"[:500]
+            self._error = redact_text(f"{type(exc).__name__}: {exc}")[:500]
         self._emit()
         # Do not suppress exceptions.
         return False
@@ -115,7 +116,7 @@ class observe_stream:
             event = InferenceLogEvent(
                 **event_kwargs,
                 prompt_preview=extractor.extract_prompt_preview(self._messages, self._config.preview_chars),
-                response_preview="".join(self._buffer)[: self._config.preview_chars],
+                response_preview=extractor.preview("".join(self._buffer), self._config.preview_chars),
                 usage=self._usage,
                 latency_ms=round(latency_ms, 3),
                 status=self._status,

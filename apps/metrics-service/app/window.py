@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 # window key -> (lookback, time-series bucket width)
 _WINDOWS: dict[str, tuple[timedelta, timedelta]] = {
@@ -28,7 +28,7 @@ class TimeWindow:
 def resolve_window(window: str | None) -> TimeWindow:
     key = window if window in _WINDOWS else DEFAULT_WINDOW
     lookback, bucket = _WINDOWS[key]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return TimeWindow(
         key=key,
         since=now - lookback,

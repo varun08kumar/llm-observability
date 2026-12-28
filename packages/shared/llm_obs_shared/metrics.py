@@ -55,34 +55,7 @@ KAFKA_MESSAGES_PRODUCED_TOTAL = Counter(
     "Total messages produced to Kafka.",
     ["topic"],
 )
-KAFKA_MESSAGES_CONSUMED_TOTAL = Counter(
-    "kafka_messages_consumed_total",
-    "Total messages consumed from Kafka.",
-    ["topic"],
-)
-KAFKA_CONSUMER_LAG = Gauge(
-    "kafka_consumer_lag",
-    "Consumer lag (records) per topic/partition.",
-    ["topic", "partition"],
-)
 
-DB_INSERT_LATENCY_MS = Histogram(
-    "db_insert_latency_ms",
-    "Database insert latency in milliseconds.",
-    ["table"],
-    buckets=_MS_BUCKETS,
-)
-DB_ROWS_WRITTEN_TOTAL = Counter(
-    "db_rows_written_total",
-    "Total rows written to the database.",
-    ["table"],
-)
-
-DLQ_MESSAGES_TOTAL = Counter(
-    "dlq_messages_total",
-    "Total messages routed to the dead-letter queue.",
-    ["source", "reason"],
-)
 
 ACTIVE_CONVERSATIONS = Gauge(
     "active_conversations",

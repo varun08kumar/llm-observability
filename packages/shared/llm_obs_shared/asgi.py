@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from llm_obs_shared.correlation import (
     CORRELATION_ID_HEADER,

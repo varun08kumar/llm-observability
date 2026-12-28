@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"chatbot/ingestion-service/internal/config"
 	"chatbot/ingestion-service/internal/event"
+	"chatbot/ingestion-service/internal/health"
 	"chatbot/ingestion-service/internal/pii"
 )
 
@@ -44,12 +46,16 @@ func New(cfg *config.Config, redactor *pii.Redactor) *Consumer {
 		Topic:        cfg.ProcessedTopic,
 		Balancer:     &kafka.Hash{},
 		RequiredAcks: kafka.RequireAll,
+		// Messages are written one at a time, and the default waits a full
+		// second for a batch to fill: about one event per second.
+		BatchTimeout: 5 * time.Millisecond,
 	}
 	dlq := &kafka.Writer{
 		Addr:         kafka.TCP(cfg.KafkaBootstrapServers),
 		Topic:        cfg.DeadLetterTopic,
 		Balancer:     &kafka.LeastBytes{},
 		RequiredAcks: kafka.RequireOne,
+		BatchTimeout: 5 * time.Millisecond,
 	}
 	return &Consumer{cfg: cfg, redactor: redactor, reader: reader, writer: writer, dlq: dlq}
 }
@@ -69,12 +75,23 @@ func (c *Consumer) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("fetch: %w", err)
+			// Kafka is unreachable: wait and try again rather than exit.
+			slog.Error("fetch failed, retrying", "error", err)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Second):
+			}
+			continue
 		}
 
-		if err := c.handle(ctx, msg); err != nil {
-			slog.Error("failed to handle message, not committing", "error", err)
-			continue
+		health.Consumed.WithLabelValues(msg.Topic).Inc()
+		health.Lag.WithLabelValues(msg.Topic, strconv.Itoa(msg.Partition)).Set(float64(max(msg.HighWaterMark-msg.Offset-1, 0)))
+
+		// Retry this message until it goes through: committing a later offset
+		// would also commit this one, and it would be lost.
+		if err := retry(ctx, time.Second, func() error { return c.handle(ctx, msg) }); err != nil {
+			return nil // shutting down; the message is redelivered on restart
 		}
 
 		if err := c.reader.CommitMessages(ctx, msg); err != nil {
@@ -86,9 +103,26 @@ func (c *Consumer) Run(ctx context.Context) error {
 	}
 }
 
+// retry calls fn until it succeeds or ctx is cancelled.
+func retry(ctx context.Context, wait time.Duration, fn func() error) error {
+	for {
+		err := fn()
+		if err == nil {
+			return nil
+		}
+		slog.Error("failed to handle message, retrying", "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
 func (c *Consumer) handle(ctx context.Context, msg kafka.Message) error {
 	var raw event.InferenceLogEvent
 	if err := json.Unmarshal(msg.Value, &raw); err != nil {
+		health.DeadLettered.WithLabelValues("ingestion-service", "invalid").Inc()
 		return c.sendToDLQ(ctx, msg, fmt.Sprintf("malformed JSON: %v", err))
 	}
 
@@ -113,18 +147,26 @@ func (c *Consumer) handle(ctx context.Context, msg kafka.Message) error {
 	if processed.ConversationID != nil && *processed.ConversationID != "" {
 		key = *processed.ConversationID
 	}
+	start := time.Now()
 	if err := c.writer.WriteMessages(ctx, kafka.Message{
 		Key:   []byte(key),
 		Value: payload,
 	}); err != nil {
 		return fmt.Errorf("publish to processed topic: %w", err)
 	}
+	health.PublishLatency.WithLabelValues(c.cfg.ProcessedTopic).Observe(float64(time.Since(start).Microseconds()) / 1000)
+	health.Produced.WithLabelValues(c.cfg.ProcessedTopic).Inc()
 	return nil
 }
 
 func (c *Consumer) process(raw event.InferenceLogEvent) event.ProcessedLogEvent {
 	prompt, pChanged := c.redactor.RedactText(raw.PromptPreview)
 	response, rChanged := c.redactor.RedactText(raw.ResponsePreview)
+	errText, eChanged := raw.Error, false
+	if raw.Error != nil {
+		clean, changed := c.redactor.RedactText(*raw.Error)
+		errText, eChanged = &clean, changed
+	}
 
 	meta := raw.ProviderMetadata
 	if meta == nil {
@@ -149,11 +191,11 @@ func (c *Consumer) process(raw event.InferenceLogEvent) event.ProcessedLogEvent 
 		TotalTokens:      raw.Usage.TotalTokens,
 		LatencyMs:        raw.LatencyMs,
 		Status:           raw.Status,
-		Error:            raw.Error,
+		Error:            errText,
 		Metadata:         cleanMeta,
 		Timestamp:        raw.Timestamp,
 		IngestedAt:       time.Now().UTC(),
-		PIIRedacted:      pChanged || rChanged || mChanged,
+		PIIRedacted:      pChanged || rChanged || eChanged || mChanged,
 	}
 }
 

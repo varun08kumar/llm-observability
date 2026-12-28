@@ -56,7 +56,7 @@ try:
                 conv_id = m.group(1).decode()
         text = collected.decode(errors="ignore")
         tokens = re.findall(r'event: token\r?\ndata: \{"content": "((?:[^"\\]|\\.)*)"\}', text)
-        joined = "".join(t.encode().decode("unicode_escape") for t in tokens)
+        joined = "".join(json.loads(f'"{t}"') for t in tokens)
         if len(joined) > len(tokens_text):
             tokens_text = joined
         if not killed and len(tokens_text) >= KILL_AFTER_CHARS:
@@ -69,7 +69,8 @@ except Exception:
 
 print(f"CONV_ID={conv_id or ''}")
 print(f"CLIENT_SAW_CHARS={len(tokens_text)}")
-print(f"CLIENT_SAW_TEXT={tokens_text}")
+# One line, so that replies containing newlines survive grep below.
+print(f"CLIENT_SAW_TEXT={json.dumps(tokens_text)}")
 PYEOF
 
 python3 "$TMP_PY" "$CSRF" "$ACCESS" > "$TMP_OUT" 2>&1
@@ -128,8 +129,9 @@ else
   info "persisted content: ${#persisted} chars"
   # The persisted text must START WITH what the client actually saw - i.e.
   # be an honest continuation, not a different regenerated answer.
-  prefix="${persisted:0:$CLIENT_SAW_CHARS}"
-  if [ "$prefix" = "$CLIENT_SAW_TEXT" ]; then
+  if SAW="$CLIENT_SAW_TEXT" GOT="$persisted" python3 -c '
+import json, os, sys
+sys.exit(0 if os.environ["GOT"].startswith(json.loads(os.environ["SAW"]).rstrip("\n")) else 1)'; then
     pass "persisted content is an exact continuation of what the client saw (honest recovery, not regeneration)"
   else
     fail "persisted content does NOT match what the client saw - possible silent regeneration. \

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import ReactMarkdown from "react-markdown";
 import type { Message } from "@/lib/types";
 import type { Components } from "react-markdown";
 
@@ -8,8 +8,8 @@ import type { Components } from "react-markdown";
 // loading placeholder while it's in flight, and if it hasn't loaded within
 // IMAGE_LOAD_TIMEOUT_MS (browsers don't otherwise expose a "just give up"
 // signal), fall back to a plain link rather than leaving a broken-image icon
-// on screen indefinitely. Generated (data: URI) images load instantly from
-// the page itself, so this just resolves immediately for those.
+// on screen indefinitely. Generated and searched images are served
+// by our own API (/api/images/...).
 const IMAGE_LOAD_TIMEOUT_MS = 15_000;
 
 function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
@@ -18,7 +18,7 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
 
   useEffect(() => {
     setStatus("loading");
-    // A big data: URI can finish decoding faster than React commits the DOM
+    // A cached image can finish loading faster than React commits the DOM
     // node and attaches its onLoad listener — the native `load` event fires
     // in that gap and is simply missed, leaving onLoad never called even
     // though the image genuinely loaded (confirmed via img.complete). This
@@ -97,14 +97,6 @@ const markdownComponents: Components = {
   h2: ({ children }) => <h3 className="mb-1.5 mt-2 text-base font-semibold first:mt-0">{children}</h3>,
   h3: ({ children }) => <h3 className="mb-1.5 mt-2 text-sm font-semibold first:mt-0">{children}</h3>,
 };
-
-// react-markdown's default urlTransform strips any URL scheme outside its
-// safe-list (http/https/irc(s)/mailto) — data: URIs get silently blanked
-// out, which is exactly how the backend hands back a generated image. Allow
-// data:image/* specifically rather than disabling the sanitizer outright,
-// so other message content (which can contain arbitrary LLM-authored links)
-// keeps the default protection.
-const allowDataImages = (url: string) => (url.startsWith("data:image/") ? url : defaultUrlTransform(url));
 
 const SUGGESTIONS = [
   "Explain a complex topic simply",
@@ -289,7 +281,7 @@ function Bubble({ message, streaming, toolStatus, isLast, busy, onEdit, onContin
         ) : isUser ? (
           message.content
         ) : (
-          <ReactMarkdown components={markdownComponents} urlTransform={allowDataImages}>{message.content}</ReactMarkdown>
+          <ReactMarkdown components={markdownComponents}>{message.content}</ReactMarkdown>
         )}
       </div>
 

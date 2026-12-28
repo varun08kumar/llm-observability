@@ -8,7 +8,6 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from llm_obs_shared.logging import get_logger
 from sse_starlette.sse import EventSourceResponse
 
 from app.api.schemas import (
@@ -30,11 +29,12 @@ from app.dependencies import (
     get_rate_limiter,
     verify_csrf,
 )
-from app.services.chat_service import ChatService, ConversationNotFound, MessageNotFound
-from app.services.image_gen import ImageGenError
-from app.services.llm_client import LLMError
-from app.services.providers import PROVIDERS
-from app.services.web_search import WebSearchError
+from app.services.chat.service import ChatService, ConversationNotFound, MessageNotFound
+from app.services.llm.client import LLMError
+from app.services.llm.providers import PROVIDERS
+from app.services.tools.image_gen import ImageGenError
+from app.services.tools.web_search import WebSearchError
+from llm_obs_shared.logging import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter(tags=["chat"])
@@ -70,9 +70,9 @@ async def chat(
             edit_message_id=payload.edit_message_id,
         )
     except ConversationNotFound:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
     except MessageNotFound:
-        raise HTTPException(status_code=404, detail="Message not found or not editable")
+        raise HTTPException(status_code=404, detail="Message not found or not editable") from None
 
     if not payload.stream:
         started = time.perf_counter()
@@ -81,7 +81,7 @@ async def chat(
                 prepared, user_id=identity.user_id, session_id=identity.session_id
             )
         except LLMError as exc:
-            raise HTTPException(status_code=502, detail=f"Inference failed: {exc}")
+            raise HTTPException(status_code=502, detail=f"Inference failed: {exc}") from None
         usage = result["usage"]
         return ChatResponse(
             conversation_id=prepared.conversation_id,
@@ -152,9 +152,9 @@ async def generate_image(
             user_id=identity.user_id, conversation_id=payload.conversation_id, prompt=payload.prompt
         )
     except ConversationNotFound:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
     except ImageGenError as exc:
-        raise HTTPException(status_code=502, detail=f"Image generation failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Image generation failed: {exc}") from None
     return ImageGenerateResponse(**result)
 
 
@@ -174,9 +174,9 @@ async def search_image(
             user_id=identity.user_id, conversation_id=payload.conversation_id, query=payload.query
         )
     except ConversationNotFound:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
     except WebSearchError as exc:
-        raise HTTPException(status_code=502, detail=f"Image search failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Image search failed: {exc}") from None
     return ImageSearchResponse(**result)
 
 

@@ -3,6 +3,7 @@
 Tables:
     * conversations   — chat threads (owned by chat-service)
     * messages        — individual turns within a conversation
+    * images          — image bytes referenced by a message (owned by chat-service)
     * inference_logs  — persisted, redacted inference events (owned by consumer)
     * provider_stats  — rolling aggregate per provider (maintained by consumer)
 """
@@ -10,7 +11,7 @@ Tables:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 
 from sqlalchemy import (
@@ -20,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     func,
@@ -35,7 +37,7 @@ def _uuid() -> str:
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class ConversationStatus(str, Enum):
@@ -73,7 +75,12 @@ class Conversation(Base):
         nullable=False, default=_utcnow, server_default=func.now(), onupdate=_utcnow
     )
 
-    messages: Mapped[list["Message"]] = relationship(
+    # Compaction: a summary of the older turns, and the last message it covers.
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_through_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    summary_through_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    messages: Mapped[list[Message]] = relationship(
         back_populates="conversation",
         cascade="all, delete-orphan",
         order_by="Message.created_at",
@@ -96,9 +103,23 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(nullable=False, default=_utcnow, server_default=func.now())
 
-    conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
     __table_args__ = (Index("ix_messages_conversation_created", "conversation_id", "created_at"),)
+
+
+class Image(Base):
+    """The bytes of a generated or searched image. The message only holds a link."""
+
+    __tablename__ = "images"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(nullable=False, default=_utcnow, server_default=func.now())
+
+    __table_args__ = (Index("ix_images_message", "message_id"),)
 
 
 class InferenceLog(Base):

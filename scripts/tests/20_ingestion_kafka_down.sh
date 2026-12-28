@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# ingestion-service + Kafka down. IngestionConsumer.run()'s while loop
-# catches nothing around consumer.getmany()/commit() itself (see
-# consumer.py) - only the outer app lifespan does. This checks whether the
-# service crash-loops or survives, and whether /health/ready's "consumer"
-# check (which only reflects a `running` flag, not live Kafka connectivity -
-# see main.py's _worker_ready) actually reflects the outage.
+# ingestion-service + Kafka down. The service should stay up, retry until Kafka
+# returns, and not need a restart. Note that the "consumer" readiness check
+# only says the process is running, not that Kafka is reachable.
 set -uo pipefail
 cd "$(dirname "$0")"
 source ./lib.sh
@@ -29,7 +26,7 @@ ready_body=$(curl -s "http://localhost:8002/health/ready")
 ready_code=$(http_code "http://localhost:8002/health/ready")
 info "readiness body with Kafka down: $ready_body (http $ready_code)"
 if [ "$ready_code" = "200" ]; then
-  info "FINDING: /health/ready still reports 200/ready with Kafka down - the 'consumer' check (main.py's _worker_ready) only reflects a 'running' flag set once at startup, not live Kafka connectivity, so this readiness probe cannot actually detect a Kafka outage."
+  info "FINDING: /health/ready still reports 200/ready with Kafka down - the 'consumer' check only reflects a 'running' flag set once at startup, not live Kafka connectivity, so this readiness probe cannot actually detect a Kafka outage."
 fi
 
 info "restarting kafka, checking the service recovers on its own (no restart needed)"

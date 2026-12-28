@@ -82,3 +82,23 @@ kill_container() { docker kill "llm-observability-$1-1" > /dev/null 2>&1; }
 http_code() {
   curl -s -o /dev/null -w "%{http_code}" "$@"
 }
+
+# Non-streaming POST /chat that waits out a provider rate limit (free plans
+# allow few tokens a minute, and this suite can use them all up). Sets
+# CHAT_CODE, CHAT_BODY and CHAT_SECONDS, the duration of the last attempt.
+chat_once() {
+  local message="$1" resp started attempt
+  for attempt in 1 2 3; do
+    started=$(date +%s)
+    resp=$(curl -s -w "\n%{http_code}" -c "$JAR" -b "$JAR" -X POST "$CHAT_BASE/chat" \
+      -H "Content-Type: application/json" -H "X-CSRF-Token: $(csrf)" \
+      -d "{\"message\":\"$message\",\"stream\":false}")
+    CHAT_SECONDS=$(( $(date +%s) - started ))
+    CHAT_CODE=$(echo "$resp" | tail -1)
+    CHAT_BODY=$(echo "$resp" | sed '$d')
+    [[ "$CHAT_BODY" == *RateLimitError* && "$attempt" -lt 3 ]] || return 0
+    info "provider rate limit reached; waiting 60s before trying again"
+    sleep 60
+    login # access tokens last only 3 minutes
+  done
+}

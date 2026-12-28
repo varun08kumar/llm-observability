@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from llm_obs_shared.settings import BaseServiceSettings
 from pydantic import Field
+
+from llm_obs_shared.settings import BaseServiceSettings
 
 
 class Settings(BaseServiceSettings):
