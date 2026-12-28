@@ -135,8 +135,8 @@ jobs:
           echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}" >> .env
           echo "POSTGRES_PASSWORD=ci-$(openssl rand -hex 8)" >> .env
           # Later lines win: the model must belong to the provider whose key CI has.
-          echo "DEFAULT_MODEL=groq/qwen/qwen3.8-27b" >> .env
-          # The free plan allows this model 1000 output tokens a minute.
+          echo "DEFAULT_MODEL=groq/openai/gpt-oss-20b" >> .env
+          # Short replies keep the suite inside the free plan's token limits.
           echo "MAX_REPLY_TOKENS=500" >> .env
           echo "SEARXNG_SECRET_KEY=$(openssl rand -hex 32)" >> .env
 
