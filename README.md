@@ -51,8 +51,8 @@ git clone <repo> && cd llm-observability
 cp .env.example .env
 ```
 
-Then edit `.env` and fill in two things - **both required**, the stack won't
-start without them:
+Then edit `.env` and fill in three things - **all required**, the stack won't
+work without them:
 
 1. **At least one LLM provider key** - `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
    `GROQ_API_KEY`, or `GEMINI_API_KEY`. If you set `DEFAULT_MODEL` to a model
@@ -65,8 +65,15 @@ start without them:
    README's example - `chat-service` and `metrics-service` both refuse to
    boot without it (`docker compose` fails fast with a clear error instead of
    starting half-configured).
+3. **`SEARXNG_SECRET_KEY`** - a password the web search service uses to sign
+   its own data. You never type it anywhere else. Generate one:
+   ```bash
+   openssl rand -hex 32
+   ```
+   Paste the output as `SEARXNG_SECRET_KEY=...`. `docker compose` stops with an
+   error if it is missing.
 
-3. **Change `POSTGRES_PASSWORD` and `GRAFANA_PASSWORD`** away from the
+4. **Change `POSTGRES_PASSWORD` and `GRAFANA_PASSWORD`** away from the
    `.env.example` defaults (`postgres` / `admin`) before this stack is
    reachable by anyone but you - `.env.example` itself is committed and
    pushed, so those defaults are effectively public. Anything else you'd
@@ -91,7 +98,7 @@ start without them:
 Then bring the stack up:
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml up --build
+docker compose --env-file .env -f infra/docker/docker-compose.yml up --build
 # or, equivalently, with health-check polling and a summary of URLs:
 python3 scripts/dev_up.py
 ```

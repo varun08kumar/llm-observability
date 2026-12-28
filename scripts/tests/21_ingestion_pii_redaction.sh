@@ -9,13 +9,12 @@ source ./lib.sh
 
 echo "=== 21: PII redaction actually redacts before persistence ==="
 login
-csrf=$(csrf)
 
 MARKER="pii-test-$(date +%s)"
 MSG="${MARKER} contact me at victim@example.com or call 555-123-4567, card 4111111111111111"
 
-resp=$(curl -s -c "$JAR" -b "$JAR" -X POST "$CHAT_BASE/chat" -H "Content-Type: application/json" -H "X-CSRF-Token: $csrf" \
-  -d "{\"message\":\"$MSG\",\"stream\":false}")
+chat_once "$MSG. Reply with OK only."
+resp=$CHAT_BODY
 request_id=$(echo "$resp" | python3 -c "import json,sys; print(json.load(sys.stdin).get('request_id',''))" 2>/dev/null || echo "")
 
 if [ -z "$request_id" ]; then
