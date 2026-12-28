@@ -207,6 +207,8 @@ export function useChat(
             setError(message);
             setStreaming(false);
             cancelRef.current = null;
+            // The conversation was saved even though the reply failed.
+            qc.invalidateQueries({ queryKey: ["conversations"] });
           },
         },
       );
@@ -293,7 +295,8 @@ export function useChat(
     setToolStatus(null);
     setStreaming(false);
     setLatencyMs(performance.now() - startRef.current);
-  }, [stopTypingLoop, appendToLastAssistant]);
+    qc.invalidateQueries({ queryKey: ["conversations"] });
+  }, [stopTypingLoop, appendToLastAssistant, qc]);
 
   // Abort any in-flight stream and stop the typing timer on unmount.
   useEffect(() => () => {

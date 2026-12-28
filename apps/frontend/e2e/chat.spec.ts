@@ -51,3 +51,21 @@ test("an error can be dismissed", async ({ page }) => {
   await expect(page.getByText("The model is busy")).toBeHidden();
   await expect(page.getByRole("button", { name: "Dismiss error" })).toBeHidden();
 });
+
+test("a failed first message still shows its conversation in the sidebar", async ({ page }) => {
+  // The server saves the conversation before the reply fails.
+  let saved = false;
+  await page.route("**/api/conversations*", (route) => {
+    const now = new Date().toISOString();
+    const item = { id: "e2e-conversation", title: "Saved chat", status: "active", created_at: now, updated_at: now };
+    return route.fulfill({ json: saved ? [item] : [] });
+  });
+  await mockChatStream(page, { chunks: [], error: "The model is busy" });
+  await register(page);
+  await expect(page.getByText("No conversations yet.")).toBeVisible();
+
+  saved = true;
+  await send(page, "Tell me something");
+
+  await expect(page.getByRole("button", { name: /^Saved chat/ }).first()).toBeVisible();
+});
