@@ -271,6 +271,8 @@ export function useChat(
     [runImageAction],
   );
 
+  const clearError = useCallback(() => setError(null), []);
+
   const cancel = useCallback(() => {
     // Tell the backend directly, first — don't wait on it, and don't rely
     // solely on it inferring cancellation from the connection dropping
@@ -310,10 +312,12 @@ export function useChat(
     sendImage,
     sendImageSearch,
     cancel,
+    clearError,
   } as ChatState & {
     send: (text: string, model: string | null, editMessageId?: string) => void;
     sendImage: (prompt: string) => Promise<void>;
     sendImageSearch: (query: string) => Promise<void>;
     cancel: () => void;
+    clearError: () => void;
   };
 }

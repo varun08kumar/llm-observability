@@ -40,3 +40,14 @@ test("a provider error is shown to the user", async ({ page }) => {
   await send(page, "Tell me something");
   await expect(page.getByText("The model is busy")).toBeVisible();
 });
+
+test("an error can be dismissed", async ({ page }) => {
+  await mockChatStream(page, { chunks: [], error: "The model is busy" });
+  await register(page);
+  await send(page, "Tell me something");
+
+  await page.getByRole("button", { name: "Dismiss error" }).click();
+
+  await expect(page.getByText("The model is busy")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Dismiss error" })).toBeHidden();
+});

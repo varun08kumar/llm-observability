@@ -23,7 +23,7 @@ export function ChatPage() {
   const { data: detail } = useConversation(conversationId);
   const initialMessages = useMemo(() => detail?.messages ?? EMPTY, [detail]);
 
-  const { messages, streaming, usage, latencyMs, error, toolStatus, send, sendImage, sendImageSearch, cancel } = useChat(
+  const { messages, streaming, usage, latencyMs, error, toolStatus, send, sendImage, sendImageSearch, cancel, clearError } = useChat(
     conversationId,
     initialMessages,
     (id) => navigate(`/c/${id}`),
@@ -63,7 +63,21 @@ export function ChatPage() {
         />
 
         {error && (
-          <div className="mx-auto w-full max-w-3xl px-4 py-1 text-sm text-red-500">⚠ {error}</div>
+          <div className="mx-auto flex w-full max-w-3xl items-start gap-2 px-4 py-1 text-sm text-red-500">
+            <p role="alert" className="min-w-0 flex-1 break-words">
+              <span aria-hidden="true">⚠ </span>
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={clearError}
+              aria-label="Dismiss error"
+              title="Dismiss error"
+              className="grid h-6 w-6 shrink-0 touch-manipulation place-items-center rounded-md hover:bg-red-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
         )}
 
         <UsageBar usage={usage} latencyMs={latencyMs} model={model} />
