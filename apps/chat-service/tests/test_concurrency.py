@@ -152,7 +152,7 @@ async def test_one_failing_reply_does_not_stop_the_others():
 
 @pytest.mark.asyncio
 async def test_a_server_shutting_down_finishes_the_replies_it_started():
-    redis, service = FakeAsyncRedis(decode_responses=True), FakeChatService(seconds=0.3)
+    redis, service = FakeAsyncRedis(decode_responses=True), FakeChatService(seconds=3.0)  # outlasts the 2 s queue read
     await enqueue(redis, "a", "b")
     stop = asyncio.Event()
     worker = asyncio.create_task(
@@ -162,7 +162,7 @@ async def test_a_server_shutting_down_finishes_the_replies_it_started():
     assert service.running == 2
 
     stop.set()
-    await asyncio.wait_for(worker, timeout=5)
+    await asyncio.wait_for(worker, timeout=10)
 
     assert service.running == 0
     assert await redis.xlen("jobs") == 0
